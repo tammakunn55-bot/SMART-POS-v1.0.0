@@ -81,11 +81,65 @@ export async function pullMasterData() {
     });
   }
   const remoteProducts = products.filter(p => !pendingDeleted.get('product')?.has(p.id)).map(p => {
-    const remote = {
-      id:p.id, code:p.sku || '', name:p.name, imageUrl:localProducts.get(p.id)?.imageLocalData || p.image_url || '', imageLocalData:localProducts.get(p.id)?.imageLocalData || '', imageRemoteUrl:p.image_url || '', minStockAlert:Number(p.min_stock_alert || 0),
-      active:p.is_active !== false, categoryIds:linksByProduct.get(p.id) || [], variants:(variantsByProduct.get(p.id) || []).map(v => pendingDeleted.get('variant')?.has(v.id) ? {...v,active:false} : v),
-      serverSynced:true, dirty:false
-    };
+  const local = localProducts.get(p.id);
+
+  const pendingImage =
+    String(local?.imageLocalData || '').startsWith('data:image/')
+      ? local.imageLocalData
+      : (
+          local?.dirty &&
+          String(local?.imageUrl || '').startsWith('data:image/')
+            ? local.imageUrl
+            : ''
+        );
+
+  const remoteImage = p.image_url || '';
+
+  const remote = {
+    id: p.id,
+    code: p.sku || '',
+    name: p.name,
+    imageUrl: pendingImage || remoteImage,
+    imageLocalData: pendingImage,
+    imageRemoteUrl: remoteImage,
+    minStockAlert: Number(p.min_stock_alert || 0),
+    active: p.is_active !== false,
+    categoryIds: linksByProduct.get(p.id) || [],
+    variants: (variantsByProduct.get(p.id) || []).map(v =>
+      pendingDeleted.get('variant')?.has(v.id) ? { ...v, active: false } : v
+    ),
+    serverSynced: true,
+    dirty: false
+  };
+
+  if (!local?.dirty) return remote;
+
+  const mergedVariants = remote.variants.map(rv => {
+    const lv = local.variants?.find(v => v.id === rv.id);
+    return lv
+      ? {
+          ...rv,
+          ...lv,
+          stock: pendingVariantIds.has(rv.id) ? lv.stock : rv.stock,
+          openingStock: rv.openingStock,
+          stockSeeded: rv.stockSeeded
+        }
+      : rv;
+  });
+
+  for (const lv of local.variants || []) {
+    if (!remote.variants.some(rv => rv.id === lv.id)) mergedVariants.push(lv);
+  }
+
+  return {
+    ...remote,
+    ...local,
+    imageUrl: pendingImage || remoteImage,
+    imageLocalData: pendingImage,
+    imageRemoteUrl: remoteImage,
+    variants: mergedVariants
+  };
+});
     const local = localProducts.get(p.id);
     if (!local?.dirty) return remote;
     const mergedVariants = remote.variants.map(rv => {
