@@ -66,7 +66,17 @@ function renderCategories() {
     renderCategories(); renderSaleProducts();
   }));
 }
+function productImageSource(product) {
+  const localImage = String(product?.imageLocalData || '').startsWith('data:image/')
+    ? product.imageLocalData
+    : (
+        String(product?.imageUrl || '').startsWith('data:image/')
+          ? product.imageUrl
+          : ''
+      );
 
+  return localImage || product?.imageRemoteUrl || product?.imageUrl || '';
+}
 function renderSaleProducts() {
   const query = $('sale-search').value.trim().toLocaleLowerCase('th');
   const products = state.products.filter(p => p.active !== false && (!activeCategory || (p.categoryIds || []).some(id => id === activeCategory || state.categories.some(c => c.id === id && c.parentId === activeCategory))));
@@ -75,7 +85,9 @@ function renderSaleProducts() {
   $('sale-products').innerHTML = filtered.length ? filtered.map(({product, variant}) => `
     <div class="product-card">
       <button class="product-main" data-add="${esc(variant.id)}" data-product="${esc(product.id)}" style="display:block;width:100%;padding:0;text-align:left;background:transparent;color:inherit">
-        ${product.imageUrl ? `<img src="${esc(product.imageUrl)}" alt="${esc(product.name)}" loading="lazy">` : '<div style="height:105px;display:grid;place-items:center;background:#eff6ff;font-size:30px">📦</div>'}
+        ${productImageSource(product)
+  ? `<img src="${esc(productImageSource(product))}" alt="${esc(product.name)}" loading="lazy">`
+  : '<div style="height:105px;display:grid;place-items:center;background:#eff6ff;font-size:30px">📦</div>'}
         <div class="pbody"><div class="pname">${esc(product.name)}${variant.name && variant.name !== 'ปกติ' ? ` · ${esc(variant.name)}` : ''}</div><div class="price">${money(variant.price)}</div><div class="stock">คงเหลือ ${Number(variant.stock || 0).toLocaleString('th-TH')}</div></div>
       </button>
       ${(variant.fractions || []).length ? `<div style="padding:0 8px 8px;display:grid;gap:5px">${variant.fractions.map(f => `<button class="chip" data-add-fraction="${esc(f.id)}" data-variant="${esc(variant.id)}" data-product="${esc(product.id)}">✂ ${esc(f.name)} · ${money(f.price)}</button>`).join('')}</div>` : ''}
