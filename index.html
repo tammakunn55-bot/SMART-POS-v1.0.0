@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#172554">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="SMART-POS">
+  <meta name="description" content="SMART-POS v1.0.0 โปรแกรมขายสินค้า">
+  <title>SMART-POS v1.0.0</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <style>
+    :root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#172033;background:#f4f6fa;font-synthesis:none;--navy:#172554;--blue:#2563eb;--muted:#64748b;--line:#e2e8f0;--green:#059669;--danger:#dc2626;--surface:#fff}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;padding-bottom:calc(76px + env(safe-area-inset-bottom));background:#f4f6fa}button,input,select,textarea{font:inherit}button{cursor:pointer;border:0}button:disabled{opacity:.5;cursor:not-allowed}.hidden{display:none!important}
+    .topbar{position:sticky;top:0;z-index:20;background:var(--navy);color:white;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;box-shadow:0 3px 12px #0f172a22}.brand{font-weight:850;letter-spacing:.2px}.subtle{font-size:12px;color:#cbd5e1}.online{width:9px;height:9px;border-radius:50%;display:inline-block;background:#f59e0b;margin-right:6px}.online.on{background:#34d399}.online.off{background:#fb7185}
+    main{max-width:1100px;margin:auto;padding:14px}.page{display:none}.page.active{display:block}.section-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:4px 0 14px}.section-head h1{font-size:20px;margin:0}.muted{color:var(--muted)}.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px;box-shadow:0 2px 8px #0f172a08}.stack{display:grid;gap:12px}.row{display:flex;align-items:center;gap:8px}.between{justify-content:space-between}.grow{flex:1;min-width:0}.field{width:100%;border:1px solid #cbd5e1;border-radius:11px;padding:11px 12px;background:#fff;min-width:0}.field:focus{outline:2px solid #93c5fd;border-color:#60a5fa}.btn{padding:10px 14px;border-radius:11px;background:#e2e8f0;color:#172033;font-weight:700}.btn.primary{background:var(--blue);color:#fff}.btn.dark{background:var(--navy);color:#fff}.btn.green{background:var(--green);color:#fff}.btn.danger{background:#fee2e2;color:#991b1b}.btn.small{padding:7px 10px;font-size:13px}.grid-products{display:grid;grid-template-columns:repeat(var(--product-cols,2),minmax(0,1fr));gap:10px}.product-card{background:white;border:1px solid var(--line);border-radius:14px;overflow:hidden;text-align:left;padding:0;min-width:0}.product-card img{width:100%;height:105px;object-fit:cover;background:#e2e8f0}.product-card .pbody{padding:9px}.product-card .pname{font-size:13px;font-weight:750;line-height:1.3;min-height:34px}.price{font-weight:850;color:#1d4ed8;margin-top:5px}.stock{font-size:11px;color:var(--muted)}.category-strip{display:flex;gap:7px;overflow:auto;padding:2px 0 10px;scrollbar-width:thin}.chip{white-space:nowrap;border:1px solid #cbd5e1;border-radius:999px;background:white;padding:7px 12px;font-size:13px}.chip.active{background:#dbeafe;border-color:#60a5fa;color:#1d4ed8;font-weight:750}@keyframes cart-pop{0%{transform:scale(1)}35%{transform:scale(1.12)}100%{transform:scale(1)}}.cart-fab.pop{animation:cart-pop .28s ease}
+    .cart-fab{position:fixed;right:16px;bottom:calc(88px + env(safe-area-inset-bottom));z-index:25;border-radius:18px;background:#172554;color:white;padding:12px 16px;box-shadow:0 8px 24px #17255444;display:flex;align-items:center;gap:10px}.cart-panel{position:fixed;z-index:30;left:0;right:0;bottom:0;max-height:82vh;background:#fff;border-radius:22px 22px 0 0;box-shadow:0 -12px 36px #0f172a30;padding:14px 14px calc(18px + env(safe-area-inset-bottom));transform:translateY(110%);transition:transform .22s ease;overflow:auto}.cart-panel.open{transform:translateY(0)}.cart-backdrop{position:fixed;inset:0;background:#0f172a66;z-index:29;display:none}.cart-backdrop.show{display:block}.cart-line{display:grid;grid-template-columns:1fr auto;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}.qty{display:flex;align-items:center;gap:7px}.qty button{width:28px;height:28px;border-radius:8px;background:#e2e8f0;font-weight:800}.bottom-nav{position:fixed;z-index:22;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(6,1fr);background:#fff;border-top:1px solid var(--line);padding:7px 5px calc(7px + env(safe-area-inset-bottom));box-shadow:0 -3px 14px #0f172a0a}.nav-btn{background:transparent;color:#64748b;display:grid;justify-items:center;gap:3px;padding:5px 2px;font-size:11px}.nav-btn b{font-size:19px;line-height:1}.nav-btn.active{color:#1d4ed8;font-weight:800}.table-wrap{overflow:auto;background:white;border:1px solid var(--line);border-radius:14px}table{width:100%;border-collapse:collapse;min-width:560px}th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);font-size:13px}th{background:#f8fafc;color:#475569;position:sticky;top:0}.status-pill{border-radius:999px;padding:5px 9px;font-size:11px;font-weight:800;background:#dcfce7;color:#166534}.modal{position:fixed;inset:0;z-index:50;background:#0f172a77;display:grid;place-items:center;padding:14px}.modal-box{width:min(520px,100%);max-height:90vh;overflow:auto;background:#fff;border-radius:18px;padding:18px}.notice{padding:11px 12px;border-radius:12px;background:#eff6ff;color:#1e40af;font-size:13px}.error{background:#fef2f2;color:#991b1b}.empty{text-align:center;color:#94a3b8;padding:30px 12px}.stat-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.stat{padding:13px;border-radius:14px;background:#fff;border:1px solid var(--line)}.stat strong{font-size:21px;display:block;margin-top:4px}.auth-wrap{max-width:420px;margin:8vh auto;padding:16px}.auth-wrap .card{padding:20px}.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.form-grid .wide{grid-column:1/-1}
+    @media print{body *{visibility:hidden!important}#receipt-print,#receipt-print *{visibility:visible!important}#receipt-print{display:block!important;position:absolute;inset:0;width:100%;padding:12px;color:#000;background:#fff;font-family:monospace}#receipt-print h2{text-align:center;margin:0 0 8px;font-size:18px}#receipt-print .rline{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:3px 0;border-bottom:1px dashed #bbb}#receipt-print .rcenter{text-align:center;font-size:11px;margin-top:8px}}
+    @media(min-width:760px){main{padding:22px}.grid-products{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}.cart-panel{left:auto;width:440px;max-height:90vh;border-radius:22px 0 0 22px}.cart-fab{bottom:24px}.bottom-nav{left:50%;right:auto;transform:translateX(-50%);width:min(620px,96%);border:1px solid var(--line);border-radius:18px 18px 0 0}}
+  </style>
+</head>
+<body>
+  <div id="auth-screen" class="auth-wrap">
+    <div class="card stack">
+      <div><div class="brand" style="color:#172554;font-size:23px">SMART-POS <span style="color:#2563eb">v1.0.0</span></div><div class="muted" style="font-size:13px">ระบบขายสินค้า • เจ้าของร้าน</div></div>
+      <div id="auth-config" class="stack">
+        <label class="stack"><span class="muted">Supabase Project URL</span><input id="cfg-url" class="field" placeholder="https://xxxx.supabase.co" autocomplete="url"></label>
+        <label class="stack"><span class="muted">Supabase anon / publishable key</span><input id="cfg-key" class="field" placeholder="eyJ..." autocomplete="off"></label>
+        <button class="btn primary" id="save-config">บันทึกการเชื่อมต่อ</button>
+      </div>
+      <div class="divider"></div>
+      <div id="auth-login" class="stack">
+        <label class="stack"><span class="muted">อีเมล</span><input id="auth-email" class="field" type="email" autocomplete="username"></label>
+        <label class="stack"><span class="muted">รหัสผ่าน Supabase</span><input id="auth-password" class="field" type="password" autocomplete="current-password"></label>
+        <button class="btn dark" id="sign-in">เข้าสู่ระบบ</button>
+      </div>
+      <div id="auth-message" class="notice hidden"></div>
+    </div>
+  </div>
+
+  <div id="app-shell" class="hidden">
+    <header class="topbar"><div><div class="brand">SMART-POS <span style="color:#93c5fd">v1.0.0</span></div><div class="subtle" id="store-label">ระบบขายสินค้า</div></div><div class="row"><span><i id="network-dot" class="online"></i><span id="network-label" class="subtle">กำลังตรวจสอบ</span></span><button class="btn small" id="sync-now">ซิงก์</button></div></header>
+    <main>
+      <section id="page-sale" class="page active">
+        <div class="section-head"><h1>ขายสินค้า</h1><span id="daily-status" class="status-pill">กำลังโหลด</span></div>
+        <div class="row" style="margin-bottom:10px"><input id="sale-search" class="field grow" placeholder="ค้นหาชื่อ / รหัส / บาร์โค้ด"><label class="row muted" style="font-size:12px">คอลัมน์<select id="product-grid-size" class="field" style="width:72px;padding:8px"><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label><button class="btn" id="scan-open">สแกน</button></div>
+        <div class="row"><button class="btn small" id="category-left">‹</button><div id="sale-categories" class="category-strip grow"></div><button class="btn small" id="category-right">›</button></div>
+        <div id="sale-products" class="grid-products"></div>
+      </section>
+      <section id="page-products" class="page">
+        <div class="section-head"><h1>จัดการสินค้า</h1><button class="btn primary" id="product-add">+ เพิ่มสินค้า</button></div>
+        <div class="row" style="margin-bottom:12px"><input id="product-filter" class="field grow" placeholder="ค้นหาสินค้า รหัส หรือบาร์โค้ด"><select id="product-page-size" class="field" style="width:88px"><option value="10">10 แถว</option><option value="25" selected>25 แถว</option><option value="50">50 แถว</option><option value="100">100 แถว</option></select><button class="btn" id="product-import">นำเข้า CSV</button><button class="btn" id="product-export">ส่งออก CSV</button><input id="product-import-file" type="file" accept=".csv,text/csv" hidden></div>
+        <div class="table-wrap"><table><thead><tr><th>สินค้า</th><th>รหัส</th><th>ราคา</th><th>สต็อก</th><th>จัดการ</th></tr></thead><tbody id="product-table"></tbody></table></div><div class="row between" style="margin-top:8px"><span id="product-page-label" class="muted" style="font-size:12px"></span><div class="row"><button class="btn small" id="product-page-prev">ก่อนหน้า</button><button class="btn small" id="product-page-next">ถัดไป</button></div></div>
+      </section>
+      <section id="page-customers" class="page">
+        <div class="section-head"><h1>ลูกค้าและยอดค้าง</h1><button class="btn primary" id="customer-add">+ เพิ่มลูกค้า</button></div>
+        <input id="customer-filter" class="field" placeholder="ค้นหาชื่อลูกค้าหรือเบอร์โทร" style="margin-bottom:12px">
+        <div class="table-wrap"><table><thead><tr><th>ชื่อลูกค้า</th><th>โทรศัพท์</th><th>ยอดหนี้</th><th>จัดการ</th></tr></thead><tbody id="customer-table"></tbody></table></div>
+      </section>
+      <section id="page-purchasing" class="page">
+        <div class="section-head"><h1>จัดซื้อ / รับสินค้า</h1><div class="row"><button class="btn" id="supplier-add">เพิ่มผู้จำหน่าย</button><button class="btn primary" id="receive-goods">รับสินค้าเข้า</button></div></div>
+        <div class="card stack"><b>ผู้จำหน่าย</b><div class="table-wrap"><table><thead><tr><th>ชื่อผู้จำหน่าย</th><th>โทรศัพท์</th><th>ที่อยู่</th></tr></thead><tbody id="supplier-table"></tbody></table></div></div>
+        <div class="card stack" style="margin-top:12px"><b>เจ้าหนี้ค้างชำระ</b><div class="table-wrap"><table><thead><tr><th>เอกสาร</th><th>ยอดค้าง</th><th>กำหนดเครดิต</th><th>สถานะ</th><th></th></tr></thead><tbody id="payables-table"></tbody></table></div></div>
+        <div class="card stack" style="margin-top:12px"><b>ประวัติรับสินค้า</b><div class="table-wrap"><table><thead><tr><th>เอกสาร</th><th>วันที่</th><th>ยอดรวม</th><th>สถานะซิงก์</th></tr></thead><tbody id="purchase-history"></tbody></table></div></div>
+      </section>
+      <section id="page-reports" class="page">
+        <div class="section-head"><h1>สรุปรายวัน</h1><div class="row"><button class="btn" id="cash-entry-add">รายรับ/รายจ่าย</button><button class="btn" id="close-day">ปิดร้าน / สรุปยอด</button></div></div>
+        <div class="stat-grid"><div class="stat"><span class="muted">ยอดขายวันนี้</span><strong id="report-sales">฿0.00</strong></div><div class="stat"><span class="muted">จำนวนบิล</span><strong id="report-bills">0</strong></div><div class="stat"><span class="muted">เงินสดรับ</span><strong id="report-cash">฿0.00</strong></div><div class="stat"><span class="muted">เงินโอน</span><strong id="report-transfer">฿0.00</strong></div></div>
+        <div class="card stack" style="margin-top:12px"><div class="row between"><b>ทะเบียนเงินสดประจำวัน</b><span id="register-state" class="muted">-</span></div><div class="row between"><span class="muted">เงินทอนเริ่มต้น</span><b id="opening-cash">฿0.00</b></div><div class="row between"><span class="muted">เงินสดคาดหวัง</span><b id="expected-cash">฿0.00</b></div></div>
+        <div class="card stack" style="margin-top:12px"><b>ประวัติการขายและคืนสินค้า</b><div class="table-wrap"><table><thead><tr><th>เลขที่บิล</th><th>ยอดสุทธิ</th><th>ชำระโดย</th><th>สถานะ</th><th></th></tr></thead><tbody id="sales-history"></tbody></table></div></div>
+        <div class="card stack" style="margin-top:12px"><b>สรุปทะเบียนเงินสดย้อนหลัง</b><div class="table-wrap"><table><thead><tr><th>วันที่</th><th>สถานะ</th><th>เงินทอน</th><th>เงินสดปิดร้าน</th></tr></thead><tbody id="shift-history"></tbody></table></div></div>
+      </section>
+      <section id="page-settings" class="page">
+        <div class="section-head"><h1>ตั้งค่า</h1></div>
+        <div class="stack"><div class="card stack"><b>ข้อมูลร้าน</b><input id="store-name" class="field" placeholder="ชื่อร้าน"><input id="store-address" class="field" placeholder="ที่อยู่ร้าน"><input id="promptpay-id" class="field" placeholder="เลขพร้อมเพย์"><button class="btn primary" id="save-store">บันทึกข้อมูลร้าน</button></div><div class="card stack"><b>การขายและสต็อก</b><label class="row"><input id="prevent-negative-stock" type="checkbox"> <span>ป้องกันการขายเกินสต็อก</span></label></div><div class="card stack"><b>หมวดหมู่สินค้า</b><div class="row"><input id="category-name" class="field grow" placeholder="ชื่อหมวดหมู่"><select id="category-parent" class="field"><option value="">หมวดหมู่หลัก</option></select><button class="btn" id="category-add">เพิ่ม</button></div><div id="category-list" class="stack"></div></div><div class="card stack"><b>สำรองและกู้คืนข้อมูล</b><div class="row"><button class="btn grow" id="backup-data">สำรองข้อมูล</button><button class="btn grow" id="restore-data">กู้คืนข้อมูล</button><input id="restore-file" type="file" accept="application/json,.json" hidden></div><div class="muted" style="font-size:12px">ไฟล์สำรองรวมข้อมูลในเครื่องและคิวที่ยังไม่ซิงก์</div></div><div class="card stack"><b>อุปกรณ์ที่ใช้งาน</b><div id="device-info" class="muted"></div><button class="btn danger" id="sign-out">ออกจากระบบ</button></div></div>
+      </section>
+    </main>
+    <nav class="bottom-nav"><button class="nav-btn active" data-page="sale"><b>▦</b>ขาย</button><button class="nav-btn" data-page="products"><b>▤</b>สินค้า</button><button class="nav-btn" data-page="customers"><b>♙</b>ลูกค้า</button><button class="nav-btn" data-page="purchasing"><b>▣</b>จัดซื้อ</button><button class="nav-btn" data-page="reports"><b>▥</b>สรุป</button><button class="nav-btn" data-page="settings"><b>⚙</b>ตั้งค่า</button></nav>
+    <button id="cart-fab" class="cart-fab"><span>🛒</span><span><b id="cart-count">0</b> รายการ</span><b id="cart-total">฿0.00</b></button>
+    <div id="cart-backdrop" class="cart-backdrop"></div>
+    <aside id="cart-panel" class="cart-panel"><div class="row between"><h2 style="margin:0;font-size:18px">ตะกร้าสินค้า</h2><button id="cart-close" class="btn small">ปิด</button></div><div id="cart-lines"></div><div class="stack" style="margin-top:12px"><div class="row between"><span class="muted">รวมสินค้า</span><b id="cart-subtotal">฿0.00</b></div><div class="row"><span class="muted">ส่วนลด</span><input id="cart-discount" type="number" min="0" step="0.01" value="0" class="field" style="max-width:130px;margin-left:auto"></div><div class="row between"><b>ยอดสุทธิ</b><strong id="cart-grand" style="font-size:22px;color:#1d4ed8">฿0.00</strong></div><select id="pay-method" class="field"><option value="CASH">เงินสด</option><option value="TRANSFER">โอนเงิน</option><option value="CREDIT">ขายเชื่อ</option></select><select id="sale-customer" class="field hidden"><option value="">เลือกลูกค้า</option></select><div id="cash-received-wrap" class="row"><input id="cash-received" class="field" type="number" min="0" placeholder="รับเงินมา"><span id="cash-change" class="muted" style="white-space:nowrap">เงินทอน ฿0.00</span></div><div class="row"><button id="hold-bill" class="btn grow">พักบิล</button><button id="recall-bill" class="btn grow">เรียกบิล</button></div><button id="sale-submit" class="btn green">บันทึกการขาย</button><div id="sale-note" class="muted" style="font-size:12px"></div></div></aside>
+  </div>
+  <div id="modal-root"></div>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4"></script>
+  <script type="module" src="src/app.js"></script>
+</body>
+</html>
