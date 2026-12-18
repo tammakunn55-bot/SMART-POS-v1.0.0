@@ -29,7 +29,7 @@ async function syncMasterData(client) {
   if (dirtyProducts.length) {
     for (const product of dirtyProducts) {
       const localImage = product.imageLocalData || product.imageUrl;
-      if (String(localImage || '').startsWith('data:image/') && !product.imageRemoteUrl) {
+      if (String(localImage || '').startsWith('data:image/')) {
         const blob = await (await fetch(localImage)).blob();
         const path = `p/${product.id}.jpg`;
         const { error } = await client.storage.from('product-images').upload(path, blob, { upsert:true, contentType:'image/jpeg', cacheControl:'3600' });
@@ -48,8 +48,17 @@ async function syncMasterData(client) {
     if (variants.length) await upsertChunks(client, 'product_variants', variants);
     const fractions = dirtyProducts.flatMap(p => (p.variants || []).flatMap(v => (v.fractions || []).map(f => ({ id:f.id, variant_id:v.id, fraction_name:f.name, quantity_ratio:Number(f.ratio), price:Number(f.price || 0), barcode:f.barcode || null }))));
     if (fractions.length) await upsertChunks(client, 'product_fractions', fractions);
-    for (const product of dirtyProducts) { product.dirty = false; product.serverSynced = true; }
-    await saveState();
+    for (const product of dirtyProducts) {
+  if (product.imageRemoteUrl) {
+    product.imageUrl = product.imageRemoteUrl;
+    product.imageLocalData = '';
+  }
+
+  product.dirty = false;
+  product.serverSynced = true;
+}
+
+await saveState();
   }
   if (dirtyCustomers.length) {
     await upsertChunks(client, 'customers', dirtyCustomers.map(c => ({ id:c.id, name:c.name, phone:c.phone || null, address:c.address || null, credit_limit:Number(c.creditLimit || 0), is_active:c.active !== false })));
