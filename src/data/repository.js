@@ -140,15 +140,7 @@ export async function pullMasterData() {
     variants: mergedVariants
   };
 });
-    const local = localProducts.get(p.id);
-    if (!local?.dirty) return remote;
-    const mergedVariants = remote.variants.map(rv => {
-      const lv = local.variants?.find(v => v.id === rv.id);
-      return lv ? { ...rv, ...lv, stock:pendingVariantIds.has(rv.id) ? lv.stock : rv.stock, openingStock:rv.openingStock, stockSeeded:rv.stockSeeded } : rv;
-    });
-    for (const lv of local.variants || []) if (!remote.variants.some(rv => rv.id === lv.id)) mergedVariants.push(lv);
-    return { ...remote, ...local, variants:mergedVariants };
-  });
+    
   const remoteCategories = cats.filter(c => !pendingDeleted.get('category')?.has(c.id)).map(c => ({ id:c.id, parentId:c.parent_id || null, name:c.name, icon:c.icon, color:c.color, displayOrder:c.display_order, serverSynced:true, dirty:false }));
   state.categories = mergeSimple(state.categories, remoteCategories);
   const remoteProductIds = new Set(remoteProducts.map(p => p.id));
