@@ -1,8 +1,8 @@
-const CACHE_NAME = 'smart-pos-v100r3-shell';
+const CACHE_NAME = 'smart-pos-v100-shell';
 const CORE_ASSETS = [
   './', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png',
   './src/app.js', './src/core/config.js', './src/data/idb.js', './src/data/supabase.js',
-  './src/data/repository.js', './src/services/sync-engine.js'
+  './src/data/repository.js', './src/services/daily-register.js', './src/services/sync-engine.js'
 ];
 const REMOTE_ASSETS = ['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4', 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'];
 
