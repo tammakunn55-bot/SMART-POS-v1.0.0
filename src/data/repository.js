@@ -1,49 +1,22 @@
 import { newId, roundMoney } from '../core/config.js';
-import { queueList, commitState, stateLoadSliced, dropLegacyStateIfStale } from './idb.js';
+import { stateGet, stateSet, queueList } from './idb.js';
 import { getSupabase } from './supabase.js';
 
 const STATE_KEY = 'app-state-v1';
-export const REMOVED_STATE_KEYS = ['currentShift', 'shiftHistory', 'dailySalesCacheShiftId', 'dailyReturnsCacheShiftId', 'cashLedgerCacheShiftId']; // shifts no longer exist
 const emptyState = () => ({
   storeName: '', storeAddress: '', promptPayId: '',
-  categories: [], products: [], customers: [], suppliers: [], bills: [], salesHistory:[], dailySalesCache:[], dailySalesCacheDate:null, dailyReturnsCache:[], dailyReturnsCacheDate:null, cashLedgerCache:[], cashLedgerCacheDate:null, pendingReturns:[], cashEntries:[], purchaseHistory:[], payables:[],
-  cart: [], heldBills: [], activeCategoryId: null,
+  categories: [], products: [], customers: [], suppliers: [], bills: [], salesHistory:[], dailySalesCache:[], dailySalesCacheShiftId:null, dailyReturnsCache:[], dailyReturnsCacheShiftId:null, cashLedgerCache:[], cashLedgerCacheShiftId:null, shiftHistory:[], pendingReturns:[], cashEntries:[], purchaseHistory:[], payables:[],
+  cart: [], heldBills: [], currentShift: null, activeCategoryId: null,
   settings: { preventNegativeStock: false }, lastPulledAt: null
 });
 
 let state = emptyState();
 export const getState = () => state;
-// saveState() compares every field of the state with what is on disk and writes only what changed.
-// Hot paths can name the fields they touched, e.g. saveState('cart'), to skip comparing everything else.
-export async function saveState(...fields) { await commitState(state, { only: fields.length ? fields : null }); }
-// Atomically persists the changed state together with one queued sync operation.
-export async function saveStateWithOperation(operation, fields = null) { return commitState(state, { operation, only: fields?.length ? fields : null }); }
-
-// PostgREST caps every response (1000 rows by default), so large tables must be read page by page.
-export async function fetchAllPages(makeQuery, orderBy = ['id'], pageSize = 500) {
-  const rows = [];
-  for (let from = 0; ; from += pageSize) {
-    let query = makeQuery();
-    for (const column of orderBy) query = query.order(column, { ascending:true });
-    const { data, error } = await query.range(from, from + pageSize - 1);
-    if (error) throw error;
-    rows.push(...(data || []));
-    if (!data || data.length < pageSize) break;
-  }
-  return rows;
-}
-export const isCatalogStale = (maxAgeMs = 5 * 60 * 1000) => !state.lastPulledAt || Date.now() - state.lastPulledAt > maxAgeMs;
+export async function saveState() { await stateSet(STATE_KEY, state); }
 export async function loadLocalState() {
-  const { state: stored, migratedFromLegacy } = await stateLoadSliced(STATE_KEY);
-  Object.assign(state, emptyState(), stored || {});
+  Object.assign(state, emptyState(), (await stateGet(STATE_KEY, {})) || {});
   state.categories ||= []; state.products ||= []; state.customers ||= []; state.suppliers ||= [];
-  state.bills ||= []; state.salesHistory ||= []; state.dailySalesCache ||= []; state.dailyReturnsCache ||= []; state.cashLedgerCache ||= []; state.pendingReturns ||= []; state.cashEntries ||= []; state.purchaseHistory ||= []; state.payables ||= []; state.cart ||= []; state.heldBills ||= []; state.settings ||= { preventNegativeStock: false };
-  // Shifts (daily register) were removed: drop what older versions saved for them. The next save deletes these records from disk.
-  for (const key of REMOVED_STATE_KEYS) delete state[key];
-  // Old installs keep everything in one record: write it out in the new format right away. If this fails the
-  // app still runs from memory and every later save retries the full write (the old record stays untouched).
-  if (migratedFromLegacy) { try { await saveState(); } catch (error) { console.warn('[SMART-POS] state migration will be retried:', error.message || error); } }
-  else dropLegacyStateIfStale(STATE_KEY).catch(() => {});
+  state.bills ||= []; state.salesHistory ||= []; state.dailySalesCache ||= []; state.dailyReturnsCache ||= []; state.cashLedgerCache ||= []; state.shiftHistory ||= []; state.pendingReturns ||= []; state.cashEntries ||= []; state.purchaseHistory ||= []; state.payables ||= []; state.cart ||= []; state.heldBills ||= []; state.settings ||= { preventNegativeStock: false };
   return state;
 }
 
@@ -58,13 +31,14 @@ const mergeSimple = (localRows, remoteRows) => {
   return merged;
 };
 
-async function pullMasterDataOnce() {
+export async function pullMasterData() {
   const client = await getSupabase();
   if (!client) return false;
   const names = ['categories','products','product_categories','product_variants','product_fractions','customers','suppliers'];
-  const orderByTable = { product_categories:['product_id', 'category_id'] };
-  const tables = await Promise.all(names.map(name => fetchAllPages(() => client.from(name).select('*'), orderByTable[name] || ['id'])));
-  const [cats, products, links, variants, fractions, customers, suppliers] = tables;
+  const results = await Promise.all(names.map(name => client.from(name).select('*')));
+  const errors = results.filter(r => r.error);
+  if (errors.length) throw errors[0].error;
+  const [cats, products, links, variants, fractions, customers, suppliers] = results.map(r => r.data || []);
   const queue = await queueList();
   const pendingVariantIds = new Set();
   const pendingCostVariantIds = new Set();
@@ -129,15 +103,8 @@ async function pullMasterDataOnce() {
   state.customers = mergeSimple(state.customers, customers.filter(c => !pendingDeleted.get('customer')?.has(c.id)).map(c => ({ id:c.id, name:c.name, phone:c.phone || '', address:c.address || '', creditLimit:Number(c.credit_limit || 0), debt:Number(c.debt || 0), openingDebt:Number(c.debt || 0), debtSeeded:!!c.debt_seeded, active:c.is_active !== false, serverSynced:true, dirty:false })));
   state.suppliers = mergeSimple(state.suppliers, suppliers.filter(s => !pendingDeleted.get('supplier')?.has(s.id)).map(s => ({ id:s.id, name:s.name, phone:s.phone || '', address:s.address || '', serverSynced:true, dirty:false })));
   state.lastPulledAt = Date.now();
-  await saveState('categories', 'products', 'customers', 'suppliers', 'lastPulledAt');
+  await saveState();
   return true;
-}
-
-// One pull at a time: overlapping pulls would each replace state.products.
-let pullInFlight = null;
-export function pullMasterData() {
-  if (!pullInFlight) pullInFlight = pullMasterDataOnce().finally(() => { pullInFlight = null; });
-  return pullInFlight;
 }
 
 export function addProduct({ name, code, barcode = '', price, costPrice, stock, categoryIds = [], variantName = 'ปกติ' }) {
@@ -189,14 +156,14 @@ export function cartTotals(discount = 0) {
   return { subtotal, discountAmount, total:roundMoney(subtotal - discountAmount) };
 }
 
-export function applyLocalSale({ billNumber, method, customerId, discount, userId }) {
+export function applyLocalSale({ billNumber, method, customerId, discount, shiftId, userId }) {
   const totals = cartTotals(discount);
   const items = state.cart.map(line => ({
     product_id:line.productId, variant_id:line.variantId, fraction_id:line.fractionId,
     item_name:[line.name, line.variantName, line.fractionId ? `(${line.unitName})` : ''].filter(Boolean).join(' '),
     quantity:line.qty, unit_price:line.price, returnedQuantity:0, serverItemId:null
   }));
-  const bill = { id:newId(), billNumber, customerId:customerId || null, method, ...totals, items, createdAt:new Date().toISOString(), syncStatus:'pending' };
+  const bill = { id:newId(), billNumber, customerId:customerId || null, shiftId, method, ...totals, items, createdAt:new Date().toISOString(), syncStatus:'pending' };
   state.bills.unshift(bill);
   for (const line of state.cart) {
     const product = state.products.find(p => p.id === line.productId);
@@ -209,8 +176,8 @@ export function applyLocalSale({ billNumber, method, customerId, discount, userI
   }
   state.cart = [];
   return { bill, rpcArgs: {
-    p_bill_number:billNumber, p_customer_id:customerId || null, p_user_id:userId,
+    p_bill_number:billNumber, p_customer_id:customerId || null, p_user_id:userId, p_shift_id:shiftId,
     p_discount_amount:totals.discountAmount, p_tax_amount:0, p_payment_method:method, p_items:items,
-    p_allow_negative:!state.settings.preventNegativeStock, p_tax_mode:'NONE', p_expected_total:totals.total, p_created_at:bill.createdAt
+    p_allow_negative:!state.settings.preventNegativeStock, p_tax_mode:'NONE', p_expected_total:totals.total
   }};
 }
