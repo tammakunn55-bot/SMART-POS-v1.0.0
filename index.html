@@ -45,7 +45,7 @@
     <header class="topbar"><div><div class="brand">SMART-POS <span style="color:#93c5fd">v1.0.0</span></div><div class="subtle" id="store-label">ระบบขายสินค้า</div></div><div class="row"><span><i id="network-dot" class="online"></i><span id="network-label" class="subtle">กำลังตรวจสอบ</span></span><button class="btn small" id="sync-now">ซิงก์</button></div></header>
     <main>
       <section id="page-sale" class="page active">
-        <div class="section-head"><h1>ขายสินค้า</h1><span id="daily-status" class="status-pill">กำลังโหลด</span></div>
+        <div class="section-head"><h1>ขายสินค้า</h1></div>
         <div class="row" style="margin-bottom:10px"><input id="sale-search" class="field grow" placeholder="ค้นหาชื่อ / รหัส / บาร์โค้ด"><label class="row muted" style="font-size:12px">คอลัมน์<select id="product-grid-size" class="field" style="width:72px;padding:8px"><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label><button class="btn" id="scan-open">สแกน</button></div>
         <div class="row"><button class="btn small" id="category-left">‹</button><div id="sale-categories" class="category-strip grow"></div><button class="btn small" id="category-right">›</button></div>
         <div id="sale-products" class="grid-products"></div>
@@ -67,11 +67,10 @@
         <div class="card stack" style="margin-top:12px"><b>ประวัติรับสินค้า</b><div class="table-wrap"><table><thead><tr><th>เอกสาร</th><th>วันที่</th><th>ยอดรวม</th><th>สถานะซิงก์</th></tr></thead><tbody id="purchase-history"></tbody></table></div></div>
       </section>
       <section id="page-reports" class="page">
-        <div class="section-head"><h1>สรุปรายวัน</h1><div class="row"><button class="btn" id="cash-entry-add">รายรับ/รายจ่าย</button><button class="btn" id="close-day">ปิดร้าน / สรุปยอด</button></div></div>
+        <div class="section-head"><h1>สรุปรายวัน</h1><div class="row"><button class="btn" id="cash-entry-add">รายรับ/รายจ่าย</button></div></div>
         <div class="stat-grid"><div class="stat"><span class="muted">ยอดขายวันนี้</span><strong id="report-sales">฿0.00</strong></div><div class="stat"><span class="muted">จำนวนบิล</span><strong id="report-bills">0</strong></div><div class="stat"><span class="muted">เงินสดรับ</span><strong id="report-cash">฿0.00</strong></div><div class="stat"><span class="muted">เงินโอน</span><strong id="report-transfer">฿0.00</strong></div></div>
-        <div class="card stack" style="margin-top:12px"><div class="row between"><b>ทะเบียนเงินสดประจำวัน</b><span id="register-state" class="muted">-</span></div><div class="row between"><span class="muted">เงินทอนเริ่มต้น</span><b id="opening-cash">฿0.00</b></div><div class="row between"><span class="muted">เงินสดคาดหวัง</span><b id="expected-cash">฿0.00</b></div></div>
+        <div class="card stack" style="margin-top:12px"><div class="row between"><span class="muted">เงินสดสุทธิวันนี้ (รับ − จ่าย)</span><b id="expected-cash">฿0.00</b></div></div>
         <div class="card stack" style="margin-top:12px"><b>ประวัติการขายและคืนสินค้า</b><div class="table-wrap"><table><thead><tr><th>เลขที่บิล</th><th>ยอดสุทธิ</th><th>ชำระโดย</th><th>สถานะ</th><th></th></tr></thead><tbody id="sales-history"></tbody></table></div></div>
-        <div class="card stack" style="margin-top:12px"><b>สรุปทะเบียนเงินสดย้อนหลัง</b><div class="table-wrap"><table><thead><tr><th>วันที่</th><th>สถานะ</th><th>เงินทอน</th><th>เงินสดปิดร้าน</th></tr></thead><tbody id="shift-history"></tbody></table></div></div>
       </section>
       <section id="page-settings" class="page">
         <div class="section-head"><h1>ตั้งค่า</h1></div>
