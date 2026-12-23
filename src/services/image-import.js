@@ -1,6 +1,8 @@
+import { imageSet } from '../data/idb.js';
+
 // นำเข้ารูปสินค้าจำนวนมาก จับคู่ "ชื่อไฟล์" กับ "ชื่อสินค้า" (รับไฟล์ ZIP หรือรูปหลายไฟล์)
-export const nameKey = text => String(text || '').normalize('NFC').replace(/\u0e4d\u0e32/g, '\u0e33').toLowerCase()
-  .replace(/[^0-9a-z\u0e00-\u0e7f]+/g, '-').replace(/^-|-$/g, '');
+export const nameKey = text => String(text || '').normalize('NFC').replace(/ํา/g, 'ำ').toLowerCase()
+  .replace(/[^0-9a-z฀-๿]+/g, '-').replace(/^-|-$/g, '');
 
 const IMAGE = /\.(jpe?g|png|webp)$/i;
 
@@ -61,14 +63,23 @@ export async function importImages({ files, products, client, save, progress }) 
       const targets = found.filter(p => !p.imageUrl);
       if (!targets.length) { result.skipped++; continue; }
       try {
-        const path = `p/${targets[0].id}.jpg`;
-        const bucket = client.storage.from('product-images');
-        const upload = await bucket.upload(path, await shrink(await read()), { upsert: true, contentType: 'image/jpeg', cacheControl: '3600' });
-        if (upload.error) throw upload.error;
-        const url = bucket.getPublicUrl(path).data.publicUrl;
-        const update = await client.from('products').update({ image_url: url }).in('id', targets.map(p => p.id));
-        if (update.error) throw update.error;
-        for (const p of targets) { p.imageUrl = url; p.imageRemoteUrl = url; }
+        const shrunkBlob = await shrink(await read());
+        // แปลง Blob เป็น Data URL ท้องถิ่นเพื่อนำไปแสดงผลได้ทันที
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(reader.error);
+          reader.readAsDataURL(shrunkBlob);
+        });
+        
+        // บันทึกแบบ Blob ลงใน IndexedDB แยกต่างหากเพื่อความรวดเร็วและประหยัด RAM
+        await imageSet(targets[0].id, shrunkBlob);
+
+        for (const p of targets) { 
+          p.imageUrl = dataUrl; 
+          p.imageLocalData = dataUrl;
+          p.imageRemoteUrl = ''; 
+        }
         await save(targets);
         result.done++;
       } catch (error) {
