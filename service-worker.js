@@ -1,26 +1,30 @@
-const CACHE_NAME = 'smart-pos-v100-shell';
-const CORE_ASSETS = [
+// SMART-POS service worker 1.0.6
+// - ไฟล์ของแอป (same-origin): ลองเครือข่ายก่อน แล้วค่อยใช้แคช => ออนไลน์จะได้โค้ดชุดใหม่ครบทุกไฟล์เสมอ (กันโมดูลต่างเวอร์ชันปนกัน)
+//   ออฟไลน์ใช้ชุดที่แคชไว้
+// - สคริปต์จาก CDN ที่แอปใช้ (supabase-js, html5-qrcode): แคชไว้ใช้ตอนออฟไลน์
+// - การเรียก Supabase (API/Storage) ไม่ผ่านตัวนี้เลย
+const CACHE = 'smart-pos-v106-shell';
+const SHELL = [
   './', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png',
-  './src/app.js', './src/core/config.js', './src/data/idb.js', './src/data/supabase.js',
-  './src/data/repository.js', './src/services/daily-register.js', './src/services/sync-engine.js'
+  './src/app.js', './src/core/config.js', './src/core/device.js',
+  './src/features/product-management.js', './src/features/product-health.js', './src/features/product-table.js', './src/features/reports.js',
+  './src/data/idb.js', './src/data/repository.js', './src/data/supabase.js',
+  './src/services/sync-engine.js', './src/services/image-import.js', './src/services/sound-effects.js'
 ];
-const REMOTE_ASSETS = ['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4', 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'];
+const CDN_HOSTS = ['unpkg.com', 'cdn.jsdelivr.net'];
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
-    const cache = await caches.open(CACHE_NAME);
-    await cache.addAll(CORE_ASSETS);
-    for (const asset of REMOTE_ASSETS) {
-      try { await cache.add(asset); } catch (error) { console.warn('Optional SDK precache failed', error); }
-    }
+    const cache = await caches.open(CACHE);
+    // ไฟล์ไหนโหลดไม่ได้ (เช่นไอคอนที่ยังไม่มี) ไม่ทำให้ติดตั้งล้มทั้งชุด
+    await Promise.allSettled(SHELL.map(url => cache.add(new Request(url, { cache: 'reload' }))));
     await self.skipWaiting();
   })());
 });
 
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
-    const keys = await caches.keys();
-    await Promise.all(keys.filter(key => key.startsWith('smart-pos-') && key !== CACHE_NAME).map(key => caches.delete(key)));
+    for (const key of await caches.keys()) if (key.startsWith('smart-pos-') && key !== CACHE) await caches.delete(key);
     await self.clients.claim();
   })());
 });
@@ -29,22 +33,33 @@ self.addEventListener('fetch', event => {
   const request = event.request;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
-  const isProductImage = url.pathname.includes('/storage/v1/object/public/product-images/');
-  if (url.origin !== self.location.origin && !REMOTE_ASSETS.includes(request.url) && !isProductImage) return;
+  const sameOrigin = url.origin === self.location.origin;
+  if (!sameOrigin && !CDN_HOSTS.includes(url.hostname)) return;   // Supabase และอื่น ๆ ไม่แตะ
+
+  if (sameOrigin) {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE);
+      try {
+        const fresh = await fetch(request);
+        if (fresh.ok) cache.put(request, fresh.clone());
+        return fresh;
+      } catch (error) {
+        const cached = await cache.match(request, { ignoreSearch: true });
+        if (cached) return cached;
+        if (request.mode === 'navigate') { const shell = await cache.match('./index.html'); if (shell) return shell; }
+        throw error;
+      }
+    })());
+    return;
+  }
+
+  // CDN: แคชก่อน ไม่มีค่อยโหลดแล้วเก็บไว้ (ใช้ no-cors ได้ผลลัพธ์แบบ opaque ซึ่งใช้กับ <script> ได้)
   event.respondWith((async () => {
-    const cache = await caches.open(CACHE_NAME);
-    const cached = await cache.match(request, { ignoreSearch:true });
-    if (cached) {
-      if (url.origin === self.location.origin || isProductImage) event.waitUntil(fetch(request).then(response => { if (response.ok || response.type === 'opaque') cache.put(request, response.clone()); }).catch(() => {}));
-      return cached;
-    }
-    try {
-      const response = await fetch(request);
-      if (response.ok || response.type === 'opaque') cache.put(request, response.clone());
-      return response;
-    } catch (error) {
-      if (request.mode === 'navigate') return cache.match('./index.html');
-      throw error;
-    }
+    const cache = await caches.open(CACHE);
+    const cached = await cache.match(request);
+    if (cached) return cached;
+    const fresh = await fetch(request);
+    if (fresh.ok || fresh.type === 'opaque') cache.put(request, fresh.clone());
+    return fresh;
   })());
 });
