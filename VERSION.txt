@@ -1,3 +1,0 @@
-SMART-POS v1.0.0
-Clean Rewrite
-Schema contract: 100
