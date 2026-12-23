@@ -1,14 +1,16 @@
 import { DB_NAME, DB_VERSION } from '../core/config.js';
 
+// ตารางข้อมูลในเครื่อง: ชื่อ store => keyPath
+// แต่ละตารางเขียนแยกกัน และเขียนเฉพาะแถวที่เปลี่ยน ไม่เขียนทั้งก้อนอีกต่อไป
+export const TABLES = {
+  products: 'id', categories: 'id', customers: 'id', suppliers: 'id',
+  bills: 'id', salesHistory: 'id', cashEntries: 'id', purchaseHistory: 'clientRef', payables: 'id'
+};
+
 let dbPromise;
+let queueClockReady = false;
 let queueClockPromise = null;
 let lastQueueTime = 0;
-async function nextQueueTime() {
-  queueClockPromise ||= queueList().then(rows => { lastQueueTime = rows.reduce((max, row) => Math.max(max, Number(row.createdAt || 0)), lastQueueTime); });
-  await queueClockPromise;
-  lastQueueTime = Math.max(Date.now(), lastQueueTime + 1);
-  return lastQueueTime;
-}
 export function openDatabase() {
   if (dbPromise) return dbPromise;
   dbPromise = new Promise((resolve, reject) => {
@@ -20,14 +22,18 @@ export function openDatabase() {
         const queue = db.createObjectStore('queue', { keyPath: 'id' });
         queue.createIndex('status_created', ['status', 'createdAt']);
       }
+      if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta');
+      for (const [name, keyPath] of Object.entries(TABLES)) {
+        if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath });
+      }
     };
     request.onsuccess = () => {
       const db = request.result;
       db.onversionchange = () => { db.close(); dbPromise = null; };
       resolve(db);
     };
-    request.onerror = () => { dbPromise = null; reject(request.error || new Error('เปิดฐานข้อมูลในเครื่องไม่สำเร็จ')); };
-    request.onblocked = () => { dbPromise = null; reject(new Error('ฐานข้อมูลถูกเปิดค้างจากแท็บอื่น กรุณาปิดแท็บเก่าแล้วลองใหม่')); };
+    request.onerror = () => reject(request.error || new Error('เปิดฐานข้อมูลในเครื่องไม่สำเร็จ'));
+    request.onblocked = () => reject(new Error('ฐานข้อมูลถูกเปิดค้างจากแท็บอื่น กรุณาปิดแท็บเก่าแล้วลองใหม่'));
   });
   return dbPromise;
 }
@@ -53,29 +59,83 @@ export async function stateSet(key, value) {
   });
 }
 
+export async function stateDelete(key) {
+  const db = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('state', 'readwrite');
+    tx.objectStore('state').delete(key);
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+// อ่านทุกตารางในทรานแซกชันเดียว (ใช้ตอนเปิดแอป)
+export async function readAllLocal() {
+  const db = await openDatabase();
+  const names = ['meta', ...Object.keys(TABLES)];
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(names, 'readonly');
+    const reqs = {};
+    for (const name of names) {
+      const store = tx.objectStore(name);
+      reqs[name] = name === 'meta' ? { keys: store.getAllKeys(), vals: store.getAll() } : store.getAll();
+    }
+    tx.oncomplete = () => {
+      const out = {};
+      for (const name of names) {
+        out[name] = name === 'meta'
+          ? Object.fromEntries(reqs.meta.keys.result.map((key, i) => [key, reqs.meta.vals.result[i]]))
+          : reqs[name].result;
+      }
+      resolve(out);
+    };
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error('อ่านข้อมูลในเครื่องไม่สำเร็จ'));
+  });
+}
+
+// เขียนหลายตารางในทรานแซกชันเดียว (สำเร็จทั้งหมดหรือไม่เขียนเลย)
+// op: { store, clear?, put?: row[], del?: key[], entries?: {k:v} (เฉพาะ meta) }
+export async function idbWrite(ops) {
+  const list = (ops || []).filter(op => op.clear || op.put?.length || op.del?.length || (op.entries && Object.keys(op.entries).length));
+  if (!list.length) return;
+  const db = await openDatabase();
+  const names = [...new Set(list.map(op => op.store))];
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(names, 'readwrite');
+    for (const op of list) {
+      const store = tx.objectStore(op.store);
+      if (op.clear) store.clear();
+      for (const row of op.put || []) store.put(row);
+      for (const [key, value] of Object.entries(op.entries || {})) store.put(value, key);
+      for (const key of op.del || []) store.delete(key);
+    }
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error('บันทึกข้อมูลในเครื่องไม่สำเร็จ'));
+  });
+}
+
 export async function queueAdd(operation) {
   const db = await openDatabase();
-  const item = { ...operation, id: operation.id || crypto.randomUUID(), status: 'pending', tries: 0, createdAt: await nextQueueTime() };
+  if (!queueClockReady) {
+    if (!queueClockPromise) {
+      queueClockPromise = queueList()
+        .then(existing => {
+          lastQueueTime = Math.max(0, ...existing.map(row => Number(row.createdAt || 0)));
+          queueClockReady = true;
+        })
+        .finally(() => { queueClockPromise = null; });
+    }
+    await queueClockPromise;
+  }
+  lastQueueTime = Math.max(Date.now(), lastQueueTime + 1);
+  const item = { ...operation, id: operation.id || crypto.randomUUID(), status: 'pending', tries: 0, createdAt: lastQueueTime };
   return new Promise((resolve, reject) => {
     const tx = db.transaction('queue', 'readwrite');
     tx.objectStore('queue').add(item);
     tx.oncomplete = () => resolve(item);
     tx.onerror = () => reject(tx.error);
-  });
-}
-
-// Writes the app state and (optionally) one queue operation in ONE IndexedDB transaction,
-// so a crash can never leave a sale in the queue without its local bill/stock changes (or the reverse).
-export async function commitStateWithOperation(key, value, operation = null) {
-  const db = await openDatabase();
-  const item = operation ? { ...operation, id: operation.id || crypto.randomUUID(), status: 'pending', tries: 0, createdAt: await nextQueueTime() } : null;
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(['state', 'queue'], 'readwrite');
-    tx.objectStore('state').put(value, key);
-    if (item) tx.objectStore('queue').add(item);
-    tx.oncomplete = () => resolve(item);
-    tx.onerror = () => reject(tx.error);
-    tx.onabort = () => reject(tx.error || new Error('บันทึกข้อมูลในเครื่องไม่สำเร็จ'));
   });
 }
 
