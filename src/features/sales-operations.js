@@ -176,4 +176,5 @@ async function addCashEntry() {
     });
 }
 
-  return { holdCurrentBill, recallHeldBill, printReceipt, submitSale, receiveCustomerPayment, returnBill, addCashEntry };\n}\n
+  return { holdCurrentBill, recallHeldBill, printReceipt, submitSale, receiveCustomerPayment, returnBill, addCashEntry };
+}
