@@ -1,4 +1,3 @@
-import { initSystemAnalyzer } from './features/system-analyzer.js';
 import { APP_VERSION, SCHEMA_VERSION, money, newId, roundMoney, todayKey } from './core/config.js';
 import { loadLocalState, saveState, getState, pullMasterData, addProduct, addCustomer, addSupplier, addCategory, addToCart, cartTotals, applyLocalSale, getDataVersion, bumpDataVersion, pruneSyncedBills } from './data/repository.js';
 import { getSupabaseConfig, saveSupabaseConfig, getSupabase, getSession, signIn, signOut, bootstrapOwner } from './data/supabase.js';
@@ -65,7 +64,6 @@ function openPage(name) {
   if (name === 'purchasing') renderPurchasing();
   if (name === 'reports') reportsFeature.renderReports();
   if (name === 'settings') renderSettings();
-  if (name === 'analyzer') initSystemAnalyzer('analyzer-container');
 }
 
 function animateCart() { const button = $('cart-fab'); button.classList.remove('pop'); void button.offsetWidth; button.classList.add('pop'); }
