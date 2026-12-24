@@ -14,7 +14,7 @@ export function createReportsFeature({ $, esc, money, todayKey, state, queueList
 
   function renderHistory() {
     const history = state.salesHistory;
-    $('sales-history').innerHTML = history.length ? history.map(bill => `<tr><td>${esc(bill.bill_number)}<div class="muted">${new Date(bill.created_at).toLocaleString('th-TH')}</div></td><td>${money(bill.total)}</td><td>${esc(bill.payment_method)}</td><td>${esc(bill.status)}</td><td><button class="btn small" data-return-bill="${esc(bill.id)}" ${bill.status === 'REFUNDED' || !(bill.bill_items || []).some(item => item.id && Number(item.returned_quantity || 0) < Number(item.quantity || 0)) ? 'disabled' : ''}>คืนสินค้า</button></td></tr>`).join('') : '<tr><td colspan="5" class="empty">ยังไม่มีประวัติบิลที่บันทึกในเครื่องนี้</td></tr>';
+    $('sales-history').innerHTML = history.length ? history.map(bill => `<tr><td>${esc(bill.bill_number)}<div class="muted">${new Date(bill.created_at).toLocaleString('th-TH')}</div></td><td>${money(bill.total)}</td><td>${esc(bill.payment_method)}</td><td>${esc(bill.status)}</td><td><button class="btn small" data-return-bill="${esc(bill.id)}" ${Date.now() - new Date(bill.created_at) > 3 * 86400000 || bill.status === 'REFUNDED' || !(bill.bill_items || []).some(item => item.id && Number(item.returned_quantity || 0) < Number(item.quantity || 0)) ? 'disabled' : ''}>คืนสินค้า</button></td></tr>`).join('') : '<tr><td colspan="5" class="empty">ยังไม่มีประวัติบิลที่บันทึกในเครื่องนี้</td></tr>';
     $('history-more').classList.toggle('hidden', !historyHasMore || !navigator.onLine);
   }
 

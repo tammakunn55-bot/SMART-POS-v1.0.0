@@ -1,3 +1,4 @@
+import { showError, logError, getErrors, clearErrors, onErrorsChange } from './services/error-log.js';
 import { APP_VERSION, SCHEMA_VERSION, money, newId, roundMoney, todayKey } from './core/config.js';
 import { loadLocalState, saveState, getState, pullMasterData, addProduct, addCustomer, addSupplier, addCategory, addToCart, cartTotals, applyLocalSale, getDataVersion, bumpDataVersion, pruneSyncedBills } from './data/repository.js';
 import { getSupabaseConfig, saveSupabaseConfig, getSupabase, getSession, signIn, signOut, bootstrapOwner } from './data/supabase.js';
@@ -40,6 +41,18 @@ function notify(message, type = 'success') {
   toastTimer = setTimeout(() => toast.classList.remove('show'), 3200);
 }
 
+// รวมรายการซิงก์ที่ล้มเหลว (จากคิว) กับข้อผิดพลาดอื่น ๆ ไว้ที่เดียว และติดตัวเลขที่ปุ่มเมนู
+async function renderErrorCenter() {
+  const failed = (await listQueuedOperations()).filter(item => item.status === 'failed');
+  const rows = [
+    ...failed.map(item => ({ source: 'รายการซิงก์ค้าง', message: item.lastError || 'ไม่ทราบสาเหตุ', count: 1 })),
+    ...getErrors()
+  ];
+  $('error-center').innerHTML = rows.map(row => `<div class="notice error"><b>${esc(row.source)}</b>${row.count > 1 ? ` ×${row.count}` : ''}${row.at ? ` · ${new Date(row.at).toLocaleString('th-TH')}` : ''}<br>${esc(row.message)}</div>`).join('') || '<div class="muted">ไม่พบข้อผิดพลาด</div>';
+  const nav = document.querySelector('.nav-btn[data-page="analyzer"] b');
+  if (nav) nav.textContent = rows.length ? `⚠️${rows.length}` : '📊';
+}
+
 function showMessage(message, isError = false) {
   const node = $('auth-message');
   if (!node) return alert(message);
@@ -64,6 +77,7 @@ function openPage(name) {
   if (name === 'purchasing') renderPurchasing();
   if (name === 'reports') reportsFeature.renderReports();
   if (name === 'settings') renderSettings();
+  if (name === 'analyzer') { renderSettings(); renderErrorCenter(); }
 }
 
 function animateCart() { const button = $('cart-fab'); button.classList.remove('pop'); void button.offsetWidth; button.classList.add('pop'); }
@@ -315,7 +329,7 @@ async function renderPurchasing() {
       const purchaseRows = [...localPending.map(po => ({ doc_ref:po.docRef || po.clientRef, received_at:po.receivedAt, total:po.total, status:'รอซิงก์' })), ...(poResult.data || [])];
       $('purchase-history').innerHTML = purchaseRows.map(po => `<tr><td>${esc(po.doc_ref || po.client_ref)}</td><td>${new Date(po.received_at).toLocaleDateString('th-TH')}</td><td>${money(po.total)}</td><td>${esc(po.status)}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">ยังไม่มีประวัติรับสินค้า</td></tr>';
       $('payables-table').querySelectorAll('[data-pay-ap]').forEach(button => button.addEventListener('click', () => payPayable(button.dataset.payAp)));
-    } catch (error) { console.warn('[SMART-POS] purchasing data unavailable:', error.message || error); }
+    } catch (error) { logError(error, 'จัดซื้อ'); console.warn('[SMART-POS] purchasing data unavailable:', error.message || error); }
   } else {
     $('payables-table').innerHTML = state.payables.map(ap => `<tr><td>${esc(ap.doc_ref || ap.id)}</td><td>${money(ap.amount)}</td><td>${Number(ap.credit_terms || 0)} วัน</td><td>${esc(ap.status)}</td><td>-</td></tr>`).join('') || '<tr><td colspan="5" class="empty">ไม่มีข้อมูลเจ้าหนี้ที่บันทึกไว้</td></tr>';
     $('purchase-history').innerHTML = state.purchaseHistory.map(po => `<tr><td>${esc(po.docRef || po.clientRef)}</td><td>${new Date(po.receivedAt).toLocaleDateString('th-TH')}</td><td>${money(po.total)}</td><td>${esc(po.syncStatus)}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">ยังไม่มีประวัติรับสินค้า</td></tr>';
@@ -502,7 +516,7 @@ async function openSyncFailureManager() {
   const operations = (await listQueuedOperations()).filter(item => item.status === 'failed');
   if (!operations.length) {
     const status = await syncStatus();
-    if (status.lastError) { alert(`ซิงก์ข้อมูลหลักไม่สำเร็จ: ${status.lastError}`); return; }
+    if (status.lastError) { showError(`ซิงก์ข้อมูลหลักไม่สำเร็จ: ${status.lastError}`, 'ซิงก์'); return; }
     return safeSync();
   }
   const root = $('modal-root');
@@ -518,7 +532,7 @@ async function openSyncFailureManager() {
   list.querySelectorAll('[data-retry]').forEach(button => button.onclick = async () => {
     button.disabled = true;
     try { await retryQueuedOperation(button.dataset.retry); await safeSync(); await openSyncFailureManager(); }
-    catch (error) { alert(error.message || String(error)); }
+    catch (error) { showError(error); }
   });
   list.querySelectorAll('[data-discard]').forEach(button => button.onclick = async () => {
     const operation = operations.find(item => item.id === button.dataset.discard);
@@ -579,6 +593,7 @@ async function safeSync() {
     const result = await flushSync();
     setNetworkState();
     const status = await syncStatus();
+    renderErrorCenter().catch(console.warn);
     if (status.failed) $('sync-now').textContent = `ผิดพลาด ${status.failed}`;
     else if (result.pending) $('sync-now').textContent = `ค้าง ${result.pending}`;
     else $('sync-now').textContent = 'ซิงก์แล้ว';
@@ -586,7 +601,7 @@ async function safeSync() {
   } catch (error) {
     $('sync-now').textContent = 'ซิงก์ไม่สำเร็จ';
     $('sync-now').title = String(error.message || error);
-    console.warn('[SMART-POS] sync deferred:', error.message || error);
+    logError(error, 'ส่งข้อมูลขึ้นฐาน'); console.warn('[SMART-POS] sync deferred:', error.message || error);
   }
 }
 
@@ -607,7 +622,7 @@ async function refreshFromServer({ force = false, throttleMs = 60000 } = {}) {
     lastRefreshAt = 0;
     $('sync-now').textContent = 'ซิงก์ไม่สำเร็จ';
     $('sync-now').title = String(error.message || error);
-    console.warn('[SMART-POS] refresh deferred:', error.message || error);
+    logError(error, 'ดึงข้อมูลจากฐาน'); console.warn('[SMART-POS] refresh deferred:', error.message || error);
     return false;
   }
 }
@@ -670,7 +685,7 @@ async function openBarcodeScanner() {
       if (variant) { addToCart(variant, product, fraction); await saveState(); renderCart(); animateCart(); playSoundEffect('price', state.settings.soundEnabled); await close(); showCart(true); }
     }, () => {});
   } catch (error) {
-    await close(); alert(`เปิดกล้องไม่สำเร็จ: ${error.message || error}`);
+    await close(); showError(`เปิดกล้องไม่สำเร็จ: ${error.message || error}`, 'กล้อง');
   }
 }
 
@@ -832,6 +847,7 @@ async function receiveCustomerPayment(customerId) {
 async function returnBill(billId) {
   const bill = state.salesHistory.find(row => row.id === billId);
   if (!bill) return;
+  if (Date.now() - new Date(bill.created_at) > 3 * 86400000) return alert('เกิน 3 วันแล้ว คืนสินค้าไม่ได้');
   const items = (bill.bill_items || []).filter(item => item.id && Number(item.returned_quantity || 0) < Number(item.quantity || 0));
   if (!items.length) return alert('บิลนี้ไม่มีรายการที่คืนได้');
   modalForm(`คืนสินค้าจากบิล ${bill.bill_number}`, items.map(item => {
@@ -868,7 +884,8 @@ async function returnBill(billId) {
     await safeSync();
     if (bill.payment_method === 'CREDIT') await refreshFromServer({ throttleMs:0 });
     refreshReportsIfVisible();
-    alert('บันทึกรายการคืนสินค้าแล้ว รายการจะซิงก์ไปยัง Supabase');
+    const how = bill.payment_method === 'CASH' ? 'คืนเงินสดให้ลูกค้า' : bill.payment_method === 'TRANSFER' ? 'โอนคืนลูกค้า' : 'ลดหนี้ลูกค้า (ส่วนที่เกินหนี้คืนเป็นเงินสด)';
+    alert(`บันทึกการคืนสินค้าแล้ว · ${how} ${money(netReturn)}`);
   });
 }
 
@@ -921,13 +938,13 @@ async function init() {
   $('sale-search').addEventListener('input', debounce(() => { salePage = 1; renderSaleProducts(); }, 200));
   if ($('sale-page-size')) $('sale-page-size').onchange = () => { salePage = 1; renderSaleProducts(); };
   if ($('sale-group-back')) $('sale-group-back').onclick = () => { activeSaleGroupId = null; salePage = 1; renderSaleProducts(); };
-  if ($('factory-reset')) $('factory-reset').onclick = () => factoryResetKeepOwner().catch(error => alert(error.message || String(error)));
+  if ($('factory-reset')) $('factory-reset').onclick = () => factoryResetKeepOwner().catch(error => showError(error));
   $('sale-products').addEventListener('click', handleSaleGridClick);
   $('sale-categories').addEventListener('click', event => { const button = event.target.closest('[data-category]'); if (button) selectCategory(button.dataset.category); });
   $('sale-page-prev').onclick = () => changeSalePage(-1);
   $('sale-page-next').onclick = () => changeSalePage(1);
   $('sales-history').addEventListener('click', event => { const button = event.target.closest('[data-return-bill]'); if (button && !button.disabled) returnBill(button.dataset.returnBill); });
-  $('history-more').onclick = () => reportsFeature.loadMoreHistory().catch(error => alert(error.message || String(error)));
+  $('history-more').onclick = () => reportsFeature.loadMoreHistory().catch(error => showError(error));
   $('product-grid-size').onchange = () => { $('sale-products').style.setProperty('--product-cols', $('product-grid-size').value); };
   $('customer-filter').addEventListener('input', renderCustomers);
   $('cart-fab').onclick = () => showCart(true);
@@ -936,10 +953,16 @@ async function init() {
   $('cart-discount').addEventListener('input', renderCart);
   $('cash-received').addEventListener('input', updatePaymentFields);
   $('pay-method').addEventListener('change', updatePaymentFields);
-  $('sale-submit').onclick = () => submitSale().catch(error => alert(error.message || String(error)));
+  $('sale-submit').onclick = () => submitSale().catch(error => showError(error));
   $('hold-bill').onclick = () => holdCurrentBill();
   $('recall-bill').onclick = () => recallHeldBill();
   productManagement.init();
+  onErrorsChange(() => renderErrorCenter().catch(console.warn));
+  $('error-clear').onclick = () => clearErrors();
+  $('error-sync').onclick = () => openSyncFailureManager().catch(error => showError(error, 'ซิงก์'));
+  window.addEventListener('error', event => { if (event.message) logError(event.message, 'โปรแกรม'); });
+  window.addEventListener('unhandledrejection', event => logError(event.reason, 'โปรแกรม'));
+  renderErrorCenter().catch(console.warn);
   $('image-import').onclick = () => navigator.onLine ? $('image-import-file').click() : alert('ต้องออนไลน์ก่อนนำเข้ารูป');
   $('image-import-file').onchange = async event => {
     const files = [...event.target.files]; event.target.value = '';
@@ -954,32 +977,32 @@ async function init() {
       const report = [`สำเร็จ ${r.done} รูป · มีรูปอยู่แล้ว ${r.skipped} · จับคู่ไม่ได้ ${r.unmatched.length} · ผิดพลาด ${r.failed.length}`, ...r.failed, ...r.unmatched].join('\n');
       root.innerHTML = `<div class="modal"><div class="modal-box stack"><b>ผลการนำเข้ารูป</b><textarea class="field" rows="12" readonly>${esc(report)}</textarea><button class="btn primary" id="image-done">ปิด</button></div></div>`;
       $('image-done').onclick = () => { root.innerHTML = ''; };
-    } catch (error) { root.innerHTML = ''; alert(error.message || String(error)); }
+    } catch (error) { root.innerHTML = ''; showError(error); }
   };
   $('customer-add').onclick = addCustomerDialog;
   $('supplier-add').onclick = addSupplierDialog;
   $('receive-goods').onclick = receiveGoodsDialog;
   $('category-add').onclick = async () => {
     try { const category = addCategory({ name:$('category-name').value, parentId:$('category-parent').value || null }); $('category-name').value=''; await saveState({ categories:[category], meta:false }); renderSettings(); renderCategories(); renderSaleProducts(); await safeSync(); }
-    catch (error) { alert(error.message); }
+    catch (error) { showError(error); }
   };
-  $('backup-data').onclick = () => downloadBackup().catch(error => alert(error.message || String(error)));
+  $('backup-data').onclick = () => downloadBackup().catch(error => showError(error));
   $('restore-data').onclick = () => $('restore-file').click();
-  $('restore-file').onchange = async event => { const file=event.target.files?.[0]; if (!file) return; try { await restoreBackup(file); } catch(error) { alert(error.message || String(error)); } event.target.value=''; };
+  $('restore-file').onchange = async event => { const file=event.target.files?.[0]; if (!file) return; try { await restoreBackup(file); } catch(error) { showError(error); } event.target.value=''; };
   $('prevent-negative-stock').onchange = async () => {
     const previous = !$('prevent-negative-stock').checked;
     state.settings.preventNegativeStock = $('prevent-negative-stock').checked;
-    try { await saveState(); } catch (error) { state.settings.preventNegativeStock = previous; renderSettings(); alert(error.message || String(error)); }
+    try { await saveState(); } catch (error) { state.settings.preventNegativeStock = previous; renderSettings(); showError(error); }
   };
   $('notifications-enabled').onchange = async () => {
     const previous = state.settings.notificationsEnabled !== false;
     state.settings.notificationsEnabled = $('notifications-enabled').checked;
-    try { await saveState(); } catch (error) { state.settings.notificationsEnabled = previous; renderSettings(); alert(error.message || String(error)); }
+    try { await saveState(); } catch (error) { state.settings.notificationsEnabled = previous; renderSettings(); showError(error); }
   };
   $('sound-enabled').onchange = async () => {
     const previous = !!state.settings.soundEnabled;
     state.settings.soundEnabled = $('sound-enabled').checked;
-    try { await saveState(); } catch (error) { state.settings.soundEnabled = previous; renderSettings(); alert(error.message || String(error)); }
+    try { await saveState(); } catch (error) { state.settings.soundEnabled = previous; renderSettings(); showError(error); }
   };
   $('sound-test').onclick = () => {
     if (!playSoundEffect('success', state.settings.soundEnabled)) notify('เปิดเสียงก่อนทดลอง หรืออุปกรณ์นี้ไม่รองรับเสียง', 'warning');
@@ -996,9 +1019,11 @@ async function init() {
   window.addEventListener('offline', setNetworkState);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && $('app-shell') && !$('app-shell').classList.contains('hidden')) safeSync().then(() => refreshFromServer()); });
   setNetworkState();
+  // ลองส่งรายการค้างซ้ำทุก 1 นาที ไม่ต้องรอให้ผู้ใช้กดหรือเน็ตหลุดแล้วกลับมา
+  setInterval(() => { if (!document.hidden && !$('app-shell').classList.contains('hidden')) safeSync(); }, 60000);
   navigator.storage?.persist?.().catch(() => {});
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./service-worker.js').catch(error => console.warn('Service Worker unavailable:', error));
   try { if (await getSession()) await startApp(); } catch (error) { showMessage(error.message || String(error), true); }
 }
 
-init().catch(error => { console.error(error); showMessage(error.message || String(error), true); });
+init().catch(error => { console.error(error); logError(error, 'เริ่มแอป'); showMessage(error.message || String(error), true); });

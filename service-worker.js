@@ -3,13 +3,13 @@
 //   ออฟไลน์ใช้ชุดที่แคชไว้
 // - สคริปต์จาก CDN ที่แอปใช้ (supabase-js, html5-qrcode): แคชไว้ใช้ตอนออฟไลน์
 // - การเรียก Supabase (API/Storage) ไม่ผ่านตัวนี้เลย
-const CACHE = 'smart-pos-v109-shell';
+const CACHE = 'smart-pos-v113-shell';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png',
   './src/app.js', './src/core/config.js', './src/core/device.js',
   './src/features/product-management.js', './src/features/product-health.js', './src/features/product-table.js', './src/features/reports.js',
   './src/data/idb.js', './src/data/repository.js', './src/data/supabase.js',
-  './src/services/sync-engine.js', './src/services/image-import.js', './src/services/sound-effects.js'
+  './src/services/sync-engine.js', './src/services/image-import.js', './src/services/error-log.js', './src/services/sound-effects.js'
 ];
 const CDN_HOSTS = ['unpkg.com', 'cdn.jsdelivr.net'];
 

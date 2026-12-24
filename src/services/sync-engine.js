@@ -3,10 +3,11 @@ import { getState, saveState } from '../data/repository.js';
 import { queueAdd, queueDelete, queueList, queueUpdate } from '../data/idb.js';
 
 let running = false;
+let again = false;
 let lastError = '';
 export async function enqueueOperation(operation) { return queueAdd(operation); }
 
-const NETWORK_ERROR = /Failed to fetch|NetworkError|Network request failed|fetch failed|Load failed|timeout|ERR_INTERNET/i;
+const NETWORK_ERROR = /Failed to fetch|NetworkError|Network request failed|fetch failed|Load failed|timeout|ERR_INTERNET|JWT expired|Bad Gateway|Service Unavailable|Gateway Time|Too Many Requests/i;
 const one = row => (row ? [row] : []);
 
 async function upsertChunks(client, table, rows, conflict = 'id') {
@@ -49,11 +50,13 @@ async function syncMasterData(client) {
       });
       if (linkError) throw linkError;
     }
-    const variants = dirtyProducts.flatMap(p => (p.variants || []).map(v => ({ id: v.id, product_id: p.id, variant_name: v.name || 'ปกติ', barcode: v.barcode || null, sku: v.sku || null, price: Number(v.price || 0), cost_price: Number(v.stockSeeded ? v.costPrice : (v.openingCostPrice ?? v.costPrice ?? 0)), is_active: v.active !== false })));
-    if (variants.length) await upsertChunks(client, 'product_variants', variants);
+    const variants = dirtyProducts.flatMap(p => (p.variants || []).map(v => ({ id: v.id, product_id: p.id, variant_name: v.name || 'ปกติ', barcode: v.barcode || null, sku: v.sku || null, price: Number(v.price || 0), ...(!v.stockSeeded || v.costEdited ? { cost_price: Number(v.stockSeeded ? v.costPrice : (v.openingCostPrice ?? v.costPrice ?? 0)) } : {}), is_active: v.active !== false })));
+    // แยกกลุ่มที่มี/ไม่มีราคาทุน: ปนกันแล้วแถวที่ไม่มีจะถูกเขียนทับ
+    await upsertChunks(client, 'product_variants', variants.filter(row => 'cost_price' in row));
+    await upsertChunks(client, 'product_variants', variants.filter(row => !('cost_price' in row)));
     const fractions = dirtyProducts.flatMap(p => (p.variants || []).flatMap(v => (v.fractions || []).map(f => ({ id: f.id, variant_id: v.id, fraction_name: f.name, quantity_ratio: Number(f.ratio), price: Number(f.price || 0), barcode: f.barcode || null }))));
     if (fractions.length) await upsertChunks(client, 'product_fractions', fractions);
-    for (const product of dirtyProducts) { product.dirty = (product.editRev || 0) !== sentRevisions.get(product); product.serverSynced = true; }
+    for (const product of dirtyProducts) { product.dirty = (product.editRev || 0) !== sentRevisions.get(product); product.serverSynced = true; if (!product.dirty) for (const v of product.variants || []) delete v.costEdited; }
     await saveState({ products: dirtyProducts, meta: false });
     sentAny = true;
   }
@@ -93,6 +96,7 @@ async function syncMasterData(client) {
 }
 
 export async function flushSync() {
+  if (running) again = true; // มีงานใหม่ระหว่างกำลังส่ง: ให้รอบที่วิ่งอยู่ส่งต่ออีกรอบ
   if (running || !navigator.onLine) return { sent: 0, pending: (await queueList()).length };
   const client = await getSupabase();
   if (!client) return { sent: 0, pending: (await queueList()).length };
@@ -100,7 +104,9 @@ export async function flushSync() {
   let sent = 0;
   let masterSent = false;
   try {
-    masterSent = await syncMasterData(client);
+    // ข้อมูลหลักส่งไม่ผ่านต้องไม่ขวางบิลขายและรายการในคิว
+    let masterError = null;
+    try { masterSent = await syncMasterData(client); } catch (error) { masterError = error; }
     const state = getState();
     const queue = await queueList();
     for (const operation of queue) {
@@ -165,17 +171,22 @@ export async function flushSync() {
         sent++;
       } catch (error) {
         operation.lastError = String(error.message || error);
-        operation.status = NETWORK_ERROR.test(operation.lastError) ? 'pending' : 'failed';
+        // ถ้าข้อมูลหลักยังไม่ขึ้น คำสั่งอาจล้มเพราะอ้างสินค้าที่ยังไม่มีบนฐาน จึงเก็บไว้ลองใหม่
+        operation.status = masterError || NETWORK_ERROR.test(operation.lastError) ? 'pending' : 'failed';
         await queueUpdate(operation);
-        if (operation.status === 'pending') break;
+        if (NETWORK_ERROR.test(operation.lastError)) break;
       }
     }
+    if (masterError) throw masterError;
     lastError = '';
     return { sent, masterSent, pending: (await queueList()).length };
   } catch (error) {
     lastError = String(error.message || error);
     throw error;
-  } finally { running = false; }
+  } finally {
+    running = false;
+    if (again) { again = false; setTimeout(() => flushSync().catch(() => {}), 1000); }
+  }
 }
 
 export async function syncStatus() {

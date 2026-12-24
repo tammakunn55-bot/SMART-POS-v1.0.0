@@ -1,3 +1,4 @@
+import { showError } from '../services/error-log.js';
 import { findDuplicateGroups, deactivateDuplicates, inspectProductQuality, severityOf, TYPE_LABELS, findingsToCsv, splitExistingNames, normalizeName } from './product-health.js';
 import { TABLE_COLUMNS as PRODUCT_COLUMNS, cellHtml, rowNotes, applyCellEdit } from './product-table.js';
 
@@ -533,7 +534,7 @@ export function createProductManagement({
       syncSoon();
     } catch (error) {
       refreshProductCells(product, field);
-      alert(error.message || String(error));
+      showError(error);
     }
   }
 
@@ -556,7 +557,7 @@ export function createProductManagement({
       const product = state.products.find(item => item.id === productId);
       if (!product || !picker.files?.[0]) return;
       try { await saveImage(product, await compressImageToDataUrl(picker.files[0])); }
-      catch (error) { alert(error.message || String(error)); }
+      catch (error) { showError(error); }
     };
     picker.click();
   }
@@ -730,11 +731,11 @@ export function createProductManagement({
         await saveState({ products:touched, meta:false });
         renderProducts(); renderSaleProducts(); await safeSync();
         showProductHealth();
-      } catch (error) { alert(error.message || String(error)); }
+      } catch (error) { showError(error); }
     };
     $('health-merge-safe').onclick = () => {
       if (!confirm(`ปิดขายตัวซ้ำใน ${safeGroups.length} กลุ่มที่ข้อมูลเหมือนกัน โดยเก็บไว้กลุ่มละ 1 รายการ?`)) return;
-      deactivateGroups(safeGroups.map(group => ({ group, keeperId:group.keeperId }))).catch(error => alert(error.message || String(error)));
+      deactivateGroups(safeGroups.map(group => ({ group, keeperId:group.keeperId }))).catch(error => showError(error));
     };
     $('health-export').onclick = () => {
       const url = URL.createObjectURL(new Blob([findingsToCsv(findings)], {type:'text/csv;charset=utf-8'}));
@@ -751,7 +752,7 @@ export function createProductManagement({
         const keeperId = list.querySelector(`input[name="keep-${index}"]:checked`)?.value;
         const stocked = group.products.some(p => p.id !== keeperId && (p.variants || []).some(v => Number(v.stock) > 0));
         if (!confirm(`ปิดขายสินค้าอื่นในกลุ่มนี้?${group.safe ? '' : '\nข้อมูลในกลุ่มนี้ต่างกัน รุ่น/ราคา/บาร์โค้ดของตัวที่ปิดจะใช้ขายไม่ได้'}${stocked ? '\nสต็อกของตัวที่ปิดจะไม่ถูกย้าย กรุณาตรวจนับและปรับสต็อกตัวที่เก็บไว้' : ''}`)) return;
-        deactivateGroups([{ group, keeperId }]).catch(error => alert(error.message || String(error)));
+        deactivateGroups([{ group, keeperId }]).catch(error => showError(error));
       }));
       return;
     }
@@ -764,12 +765,12 @@ export function createProductManagement({
     list.querySelectorAll('[data-health-edit]').forEach(button => button.addEventListener('click', () => {
       const finding = shown[Number(button.dataset.healthEdit)];
       if (finding.type === 'variants') addMissingVariant(finding.productId);
-      else if (finding.type === 'variant-stock') adjustStock(finding.variantId).catch(error => alert(error.message || String(error)));
+      else if (finding.type === 'variant-stock') adjustStock(finding.variantId).catch(error => showError(error));
       else editProduct(finding.productId, finding.variantId, finding.fractionId);
     }));
     list.querySelectorAll('[data-health-delete]').forEach(button => button.addEventListener('click', () => {
       const finding = shown[Number(button.dataset.healthDelete)];
-      deleteProductPermanently(finding.productId).catch(error => alert(error.message || String(error)));
+      deleteProductPermanently(finding.productId).catch(error => showError(error));
     }));
   }
 
@@ -835,6 +836,7 @@ export function createProductManagement({
       if (imageData) { product.imageLocalData = imageData; product.imageUrl = imageData; product.imageRemoteUrl = ''; }
       variant.name = variantName;
       variant.barcode = barcode;
+      if (Number(variant.costPrice) !== Number(cost)) variant.costEdited = true;
       variant.costPrice = cost; variant.price = roundMoney(price); if (!variant.stockSeeded) variant.openingCostPrice = cost;
       if (fraction) {
         variant.fractions ||= [];
@@ -861,7 +863,7 @@ export function createProductManagement({
         const margin = $('edit-product-margin').value;
         if (String(margin).trim() === '') throw new Error('กรุณาระบุกำไรเป็นเปอร์เซ็นต์');
         $('edit-product-price').value = calculateSellingPrice(cost, margin);
-      } catch (error) { alert(error.message || String(error)); }
+      } catch (error) { showError(error); }
     });
   }
 
@@ -909,7 +911,7 @@ export function createProductManagement({
         const margin = $('add-product-margin').value;
         if (String(margin).trim() === '') throw new Error('กรุณาระบุกำไรเป็นเปอร์เซ็นต์');
         $('add-product-price').value = calculateSellingPrice(cost, margin);
-      } catch (error) { alert(error.message || String(error)); }
+      } catch (error) { showError(error); }
     });
   }
 
@@ -1002,7 +1004,7 @@ export function createProductManagement({
     $('product-table').addEventListener('change', event => {
       if (event.target.dataset.field) commitCell(event.target);
     });
-    $('product-table').addEventListener('click', event => { handleTableClick(event).catch(error => alert(error.message || String(error))); });
+    $('product-table').addEventListener('click', event => { handleTableClick(event).catch(error => showError(error)); });
     // Enter = ลงแถวถัดไปคอลัมน์เดิม, Esc = คืนค่าเดิม
     $('product-table').addEventListener('keydown', event => {
       const field = event.target.dataset.field;
@@ -1020,14 +1022,14 @@ export function createProductManagement({
     });
     $('bulk-all').onclick = () => { filteredIds.forEach(id => picked.add(id)); renderProducts(); };
     $('bulk-clear').onclick = () => { picked.clear(); renderProducts(); };
-    document.querySelectorAll('[data-bulk]').forEach(button => button.onclick = () => openBulk(button.dataset.bulk).catch(error => alert(error.message || String(error))));
+    document.querySelectorAll('[data-bulk]').forEach(button => button.onclick = () => openBulk(button.dataset.bulk).catch(error => showError(error)));
     $('product-add').onclick = addProductDialog;
     $('product-health-check').onclick = showProductHealth;
     $('product-import').onclick = () => $('product-import-file').click();
     $('product-import-file').onchange = async event => {
       const file = event.target.files?.[0];
       if (!file) return;
-      try { await importProductsCsv(file); } catch (error) { alert(error.message || String(error)); }
+      try { await importProductsCsv(file); } catch (error) { showError(error); }
       event.target.value = '';
     };
     $('product-export').onclick = exportProductsCsv;

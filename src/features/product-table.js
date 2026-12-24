@@ -95,6 +95,7 @@ export function applyCellEdit(products, product, variant, field, raw) {
   if (field === 'cost') {
     const cost = number('ราคาทุน');
     if (!set(variant, 'costPrice', cost)) return false;
+    variant.costEdited = true;
     if (!variant.stockSeeded) variant.openingCostPrice = cost;
     return true;
   }
