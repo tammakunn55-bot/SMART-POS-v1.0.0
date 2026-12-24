@@ -22,15 +22,22 @@ function parseCsv(text) {
   return rows;
 }
 
+// Excel ภาษาไทยมักบันทึก CSV เป็น Windows-874 ไม่ใช่ UTF-8
+export async function readCsvText(file) {
+  const bytes = await file.arrayBuffer();
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+  catch { return new TextDecoder('windows-874').decode(bytes); }
+}
+
 export function parseProductCsv(text, existingProducts, makeId, roundMoneyValue) {
   const rows = parseCsv(text);
   if (rows.length < 2) throw new Error('ไฟล์ CSV ไม่มีข้อมูลสินค้า');
   const headers = rows.shift().map(value => value.trim().toLocaleLowerCase('th'));
   const findIndex = (...names) => headers.findIndex(header => names.some(name => header === name.toLocaleLowerCase('th')));
   const idx = {
-    name:findIndex('ชื่อสินค้า','name'), code:findIndex('รหัสสินค้า','sku','code'), variant:findIndex('รุ่น','variant'),
+    name:findIndex('ชื่อสินค้า','name'), code:findIndex('รหัสสินค้า','รหัสสินค้า (auto-sku)','sku','code'), variant:findIndex('รุ่น','ขนาด/รุ่น','variant'),
     barcode:findIndex('บาร์โค้ด','barcode'), price:findIndex('ราคาขาย','price'), cost:findIndex('ราคาทุน','cost'), stock:findIndex('คงเหลือ','stock'),
-    category:findIndex('หมวดหมู่','category'), minimum:findIndex('สต็อกขั้นต่ำ','minimum'), status:findIndex('สถานะ','status')
+    category:findIndex('หมวดหมู่','หมวดหมู่หลัก','category'), subcategory:findIndex('หมวดหมู่รอง','subcategory'), minimum:findIndex('สต็อกขั้นต่ำ','minimum'), status:findIndex('สถานะ','status')
   };
   if (idx.name < 0) throw new Error('CSV ต้องมีคอลัมน์ ชื่อสินค้า');
   const grouped = new Map();
@@ -40,6 +47,8 @@ export function parseProductCsv(text, existingProducts, makeId, roundMoneyValue)
   const existingBarcodes = new Set(existingProducts.flatMap(product => (product.variants || []).flatMap(variant => [
     variant.barcode, variant.sku, ...(variant.fractions || []).map(fraction => fraction.barcode)
   ])).map(value => String(value || '').trim().toLocaleLowerCase('th')).filter(Boolean));
+  const existingNames = new Set(existingProducts.map(product => normalizeName(product.name)));
+  const number = text => Number(text.replaceAll(',', ''));
   let missingCostCount = 0, zeroPriceCount = 0;
   for (const [rowIndex, row] of rows.entries()) {
     const name = String(row[idx.name] || '').trim();
@@ -47,7 +56,9 @@ export function parseProductCsv(text, existingProducts, makeId, roundMoneyValue)
     const code = idx.code < 0 ? '' : String(row[idx.code] || '').trim();
     const key = `${code}::${name}`;
     const normalizedCode = code.toLocaleLowerCase('th');
-    if (normalizedCode && !grouped.has(key)) {
+    // ชื่อที่มีในระบบแล้วจะถูกข้ามภายหลัง จึงไม่ต้องตรวจรหัส/บาร์โค้ดซ้ำ (นำเข้าไฟล์เดิมซ้ำได้)
+    const known = existingNames.has(normalizeName(name));
+    if (!known && normalizedCode && !grouped.has(key)) {
       if (existingCodes.has(normalizedCode) || importedCodes.has(normalizedCode)) throw new Error(`รหัสสินค้าซ้ำในไฟล์หรือมีอยู่แล้วในระบบ: ${code} (แถว ${rowIndex + 2})`);
       importedCodes.add(normalizedCode);
     }
@@ -55,8 +66,9 @@ export function parseProductCsv(text, existingProducts, makeId, roundMoneyValue)
     const product = grouped.get(key);
     const cell = column => column < 0 ? '' : String(row[column] || '').trim();
     if (cell(idx.category)) product.categoryName = cell(idx.category);
+    if (cell(idx.subcategory)) product.subCategoryName = cell(idx.subcategory);
     if (cell(idx.minimum)) {
-      const minimum = Number(cell(idx.minimum));
+      const minimum = number(cell(idx.minimum));
       if (!Number.isFinite(minimum) || minimum < 0) throw new Error(`สต็อกขั้นต่ำไม่ถูกต้อง: ${name}`);
       product.minStockAlert = minimum;
     }
@@ -64,18 +76,18 @@ export function parseProductCsv(text, existingProducts, makeId, roundMoneyValue)
     const costText = idx.cost < 0 ? '' : String(row[idx.cost] || '').trim();
     const priceText = idx.price < 0 ? '' : String(row[idx.price] || '').trim();
     const stockText = idx.stock < 0 ? '' : String(row[idx.stock] || '').trim();
-    const cost = costText ? Number(costText) : 0;
-    const price = priceText ? Number(priceText) : cost;
-    const stock = stockText ? Number(stockText) : 0;
+    const cost = costText ? number(costText) : 0;
+    const price = priceText ? number(priceText) : cost;
+    const stock = stockText ? number(stockText) : 0;
     if (!Number.isFinite(price) || price < 0 || !Number.isFinite(cost) || cost < 0 || !Number.isFinite(stock) || stock < 0) throw new Error(`ข้อมูลราคา/ทุน/สต็อกไม่ถูกต้อง: ${name}`);
     if (!costText) missingCostCount++;
     if (price === 0) zeroPriceCount++;
     const barcode = idx.barcode < 0 ? '' : String(row[idx.barcode] || '').trim();
     const normalizedBarcode = barcode.toLocaleLowerCase('th');
-    if (normalizedBarcode && (existingBarcodes.has(normalizedBarcode) || importedBarcodes.has(normalizedBarcode))) {
+    if (!known && normalizedBarcode && (existingBarcodes.has(normalizedBarcode) || importedBarcodes.has(normalizedBarcode))) {
       throw new Error(`บาร์โค้ดซ้ำในไฟล์หรือมีอยู่แล้วในระบบ: ${barcode} (แถว ${rowIndex + 2})`);
     }
-    if (normalizedBarcode) importedBarcodes.add(normalizedBarcode);
+    if (!known && normalizedBarcode) importedBarcodes.add(normalizedBarcode);
     product.variants.push({ id:makeId(), name:idx.variant < 0 ? 'ปกติ' : String(row[idx.variant] || 'ปกติ').trim(), barcode, sku:'', price:roundMoneyValue(price), costPrice:cost, openingCostPrice:cost, stock, openingStock:stock, stockSeeded:false, active:true, fractions:[] });
   }
   if (!grouped.size) throw new Error('ไม่พบแถวสินค้าที่ถูกต้องในไฟล์');
@@ -902,7 +914,7 @@ export function createProductManagement({
   }
 
   async function importProductsCsv(file) {
-    const parsed = parseProductCsv(await file.text(), state.products, newId, roundMoney);
+    const parsed = parseProductCsv(await readCsvText(file), state.products, newId, roundMoney);
     const { missingCostCount, zeroPriceCount } = parsed;
     const { fresh:imported, repeated } = splitExistingNames(parsed.products, state.products);
     if (repeated.length && !confirm(`มี ${repeated.length} สินค้าที่ชื่อซ้ำกับในระบบ กด "ตกลง" เพื่อข้ามรายการซ้ำและนำเข้า ${imported.length} รายการ หรือ "ยกเลิก" เพื่อไม่นำเข้าเลย`)) return;
@@ -910,18 +922,25 @@ export function createProductManagement({
     // จับคู่ชื่อหมวดหมู่กับที่มีอยู่ ถ้ายังไม่มีให้สร้างใหม่
     const newCategories = [];
     for (const product of imported) {
-      const name = product.categoryName;
-      delete product.categoryName;
-      if (!name) continue;
-      let category = state.categories.find(item => normalizeName(item.name) === normalizeName(name));
-      if (!category) { category = addCategory({ name }); newCategories.push(category); }
+      const { categoryName, subCategoryName } = product;
+      delete product.categoryName; delete product.subCategoryName;
+      if (!categoryName) continue;
+      const findOrAdd = (name, parentId) => {
+        let category = state.categories.find(item => normalizeName(item.name) === normalizeName(name) && (parentId === null || item.parentId === parentId));
+        if (!category) { category = addCategory({ name, parentId }); newCategories.push(category); }
+        return category;
+      };
+      let category = findOrAdd(categoryName, null);
+      if (subCategoryName) category = findOrAdd(subCategoryName, category.id);
       product.categoryIds = [category.id];
     }
     state.products.unshift(...imported);
     bumpDataVersion();
     await saveState({ products:imported, categories:newCategories, meta:false }); renderCategories(); renderSettings(); renderProducts(); renderSaleProducts();
     await safeSync();
-    alert(`นำเข้าสินค้าจาก CSV แล้ว ${imported.length} รายการสินค้า · ไม่มีทุน ${missingCostCount} รุ่น · ราคาขายเป็น 0 ${zeroPriceCount} รุ่น`);
+    const waiting = imported.filter(product => !product.serverSynced).length;
+    const uploadNote = waiting ? ` · ยังไม่ขึ้นฐานข้อมูล ${waiting} รายการ (บันทึกในเครื่องแล้ว ดูสาเหตุที่ปุ่มซิงก์)` : ' · ขึ้นฐานข้อมูลแล้ว';
+    alert(`นำเข้าสินค้าจาก CSV แล้ว ${imported.length} รายการสินค้า${uploadNote} · ไม่มีทุน ${missingCostCount} รุ่น · ราคาขายเป็น 0 ${zeroPriceCount} รุ่น`);
   }
 
   function exportProductsCsv() {

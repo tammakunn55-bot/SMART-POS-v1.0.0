@@ -203,7 +203,7 @@ async function doPull(force) {
     fetchAll(client, 'products', { since: catalogFull ? null : since('products') }),
     fetchAll(client, 'product_variants', { since: catalogFull ? null : since('variants') }),
     fetchAll(client, 'customers', { since: customersFull ? null : since('customers') }),
-    fetchAll(client, 'product_deletions', { since: catalogFull || !cursors.productDeletions ? null : since('productDeletions') })
+    fetchAll(client, 'product_deletions', { orders: ['product_id'], since: catalogFull || !cursors.productDeletions ? null : since('productDeletions') })
   ]);
 
   const deletedProductIds = new Set(deletedProductRows.map(row => row.product_id));

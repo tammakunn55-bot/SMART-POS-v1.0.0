@@ -36,8 +36,10 @@ async function syncMasterData(client) {
   if (dirtyProducts.length) {
     // จำรุ่นการแก้ไขไว้ ถ้าถูกแก้ซ้ำระหว่างส่ง จะยังถือว่าค้างซิงก์
     const sentRevisions = new Map(dirtyProducts.map(p => [p, p.editRev || 0]));
-    const products = dirtyProducts.map(p => ({ id: p.id, sku: p.code || null, name: p.name, image_url: null, min_stock_alert: Number(p.min_stock_alert || 0), is_active: p.active !== false }));
-    await upsertChunks(client, 'products', products);
+    const products = dirtyProducts.map(p => ({ id: p.id, sku: p.code || null, name: p.name, min_stock_alert: Number(p.minStockAlert || 0), is_active: p.active !== false, ...(p.imageRemoteUrl ? { image_url: p.imageRemoteUrl } : {}) }));
+    // แยกส่งแถวที่มี/ไม่มีลิงก์รูป: ถ้าปนกัน แถวที่ไม่มีจะถูกเขียน image_url เป็น null ทับรูปเดิม
+    await upsertChunks(client, 'products', products.filter(row => row.image_url));
+    await upsertChunks(client, 'products', products.filter(row => !row.image_url));
     // ลบ+ใส่ลิงก์หมวดหมู่ใหม่ในทรานแซกชันเดียวบนเซิร์ฟเวอร์ (ล้มเหลวกลางทางแล้วลิงก์เดิมยังอยู่ครบ)
     for (let i = 0; i < dirtyProducts.length; i += 100) {
       const chunk = dirtyProducts.slice(i, i + 100);
@@ -79,8 +81,10 @@ async function syncMasterData(client) {
   const seedProducts = state.products.filter(p => (p.variants || []).some(v => !v.stockSeeded));
   if (seedProducts.length) {
     const stockSeeds = seedProducts.flatMap(p => (p.variants || []).filter(v => !v.stockSeeded).map(v => ({ variant_id: v.id, stock: Number(v.openingStock ?? v.stock ?? 0) })));
-    const { error } = await client.rpc('seed_variant_stock', { p_items: stockSeeds });
-    if (error) throw error;
+    for (let i = 0; i < stockSeeds.length; i += 500) {
+      const { error } = await client.rpc('seed_variant_stock', { p_items: stockSeeds.slice(i, i + 500) });
+      if (error) throw error;
+    }
     for (const p of seedProducts) for (const v of p.variants || []) if (!v.stockSeeded) v.stockSeeded = true;
     await saveState({ products: seedProducts, meta: false });
     sentAny = true;
