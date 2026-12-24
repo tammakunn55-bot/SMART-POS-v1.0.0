@@ -1,3 +1,4 @@
+// จัดการการเชื่อมต่อ การเข้าสู่ระบบ และเจ้าของร้านบน Supabase
 import { stateGet, stateSet } from './idb.js';
 
 const CONFIG_KEY = 'supabase-config-v1';

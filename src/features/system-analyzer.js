@@ -1,3 +1,4 @@
+// วิเคราะห์สถานะและปัญหาของระบบ
 import { getState, saveState } from '../data/repository.js';
 import { queueList, queueDelete } from '../data/idb.js';
 import { getSupabase } from '../data/supabase.js';

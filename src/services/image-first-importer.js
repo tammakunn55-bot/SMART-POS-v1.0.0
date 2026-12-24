@@ -1,3 +1,4 @@
+// ช่วยนำเข้าข้อมูลสินค้าโดยใช้รูปภาพเป็นตัวตั้งต้น
 import { getState, saveState } from '../data/repository.js';
 import { imageSet } from '../data/idb.js';
 

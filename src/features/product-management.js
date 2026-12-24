@@ -1,3 +1,4 @@
+// ระบบจัดการสินค้าและหมวดหมู่สินค้า
 import { showError } from '../services/error-log.js';
 import { findDuplicateGroups, deactivateDuplicates, inspectProductQuality, severityOf, TYPE_LABELS, findingsToCsv, splitExistingNames, normalizeName } from './product-health.js';
 import { TABLE_COLUMNS as PRODUCT_COLUMNS, cellHtml, rowNotes, applyCellEdit } from './product-table.js';

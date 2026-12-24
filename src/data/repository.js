@@ -1,3 +1,4 @@
+// จัดการข้อมูลหลักของร้านและการอ่าน/บันทึกข้อมูลในเครื่อง
 import { newId, roundMoney } from '../core/config.js';
 import { TABLES, stateGet, stateDelete, readAllLocal, idbWrite, queueList } from './idb.js';
 import { getSupabase } from './supabase.js';

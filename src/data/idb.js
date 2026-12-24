@@ -1,3 +1,4 @@
+// จัดเก็บข้อมูลภายในเครื่องด้วย IndexedDB
 import { DB_NAME, DB_VERSION } from '../core/config.js';
 
 // ตารางข้อมูลในเครื่อง: ชื่อ store => keyPath

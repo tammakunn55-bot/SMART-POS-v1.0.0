@@ -1,3 +1,4 @@
+// จัดการคิวซิงก์ข้อมูลและอัปโหลดรูปภาพไปยัง Supabase
 import { getSupabase } from '../data/supabase.js';
 import { getState, saveState } from '../data/repository.js';
 import { queueAdd, queueDelete, queueList, queueUpdate } from '../data/idb.js';

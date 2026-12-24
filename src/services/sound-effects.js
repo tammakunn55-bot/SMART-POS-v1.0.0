@@ -1,3 +1,4 @@
+// เล่นเสียงแจ้งเตือนตามเหตุการณ์ในโปรแกรม
 let audioContext;
 
 export function playSoundEffect(type, enabled) {

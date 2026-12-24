@@ -1,3 +1,4 @@
+// ระบบรายงานยอดขายและข้อมูลสรุปของร้าน
 export function createReportsFeature({ $, esc, money, todayKey, state, queueList, saveState, getSupabase, isVisible }) {
   const historyPageSize = 50;
   const historySelect = 'id,bill_number,total,subtotal,discount_amount,payment_method,created_at,status,customer_id,bill_items(id,product_id,variant_id,fraction_id,item_name,quantity,unit_price,returned_quantity)';
