@@ -591,17 +591,42 @@ function refreshReportsIfVisible() {
 }
 
 async function init() {
-  await loadLocalState();
-  const config = await getSupabaseConfig();
-  if (config) { $('cfg-url').value = config.url; $('cfg-key').value = config.key; }
+  // ผูกปุ่มยืนยันตัวตนก่อนอ่าน IndexedDB เพื่อไม่ให้ปุ่มค้างเมื่อฐานข้อมูลในเครื่องอ่านไม่สำเร็จ
   $('save-config').onclick = async () => {
-    try { await saveSupabaseConfig($('cfg-url').value, $('cfg-key').value); showMessage('บันทึกการเชื่อมต่อแล้ว กรุณาเข้าสู่ระบบ'); }
-    catch (error) { showMessage(error.message, true); }
+    const button = $('save-config');
+    button.disabled = true;
+    try {
+      await saveSupabaseConfig($('cfg-url').value, $('cfg-key').value);
+      showMessage('บันทึกการตั้งค่าในเครื่องแล้ว กรุณากดเข้าสู่ระบบ');
+    } catch (error) {
+      showMessage(error?.message || 'บันทึกการเชื่อมต่อไม่สำเร็จ', true);
+    } finally {
+      button.disabled = false;
+    }
   };
   $('sign-in').onclick = async () => {
-    try { await signIn($('auth-email').value, $('auth-password').value); await startApp(); }
-    catch (error) { showMessage(error.message || String(error), true); }
+    const button = $('sign-in');
+    button.disabled = true;
+    try {
+      await signIn($('auth-email').value, $('auth-password').value);
+      await loadLocalState();
+      await startApp();
+    } catch (error) {
+      showMessage(error?.message || String(error) || 'เข้าสู่ระบบไม่สำเร็จ', true);
+    } finally {
+      button.disabled = false;
+    }
   };
+
+  // โหลดข้อมูลเดิมหลังจากปุ่มพร้อมใช้งานแล้ว และแจ้งเหตุหาก IndexedDB มีปัญหา
+  try {
+    await loadLocalState();
+    const config = await getSupabaseConfig();
+    if (config) { $('cfg-url').value = config.url; $('cfg-key').value = config.key; }
+  } catch (error) {
+    showMessage(`เริ่มต้นฐานข้อมูลในเครื่องไม่สำเร็จ: ${error?.message || error}`, true);
+    console.error('SMART-POS startup/local database error:', error);
+  }
   $('sign-out').onclick = async () => { await signOut(); location.reload(); };
   document.querySelectorAll('.nav-btn').forEach(button => button.addEventListener('click', () => openPage(button.dataset.page)));
   $('sale-search').addEventListener('input', debounce(() => { saleCatalog.resetPage(); renderSaleProducts(); }, 200));
