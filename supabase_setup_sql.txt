@@ -1,4 +1,4 @@
--- SMART-POS v1.0.0 Supabase PostgreSQL Schema (Single User / Owner Only)
+-- SMART-POS v1.0.2 Supabase PostgreSQL Schema (Single User / Owner Only)
 -- This schema removes any legacy daily-register / shift dependencies and handles everything via unified daily transactions.
 
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";

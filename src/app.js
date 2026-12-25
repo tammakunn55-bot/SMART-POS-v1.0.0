@@ -1,4 +1,3 @@
-// ไฟล์หลัก: ประกอบโมดูลและเชื่อมเหตุการณ์ของหน้าจอทั้งหมด
 import { initA11y } from './ui/a11y.js';
 import { createBackup } from './features/backup.js';
 import { createPurchasing } from './features/purchasing.js';
@@ -16,7 +15,6 @@ import { createReportsFeature } from './features/reports.js';
 import { playSoundEffect } from './services/sound-effects.js';
 import { createSaleCatalog } from './features/sale-catalog.js';
 import { createSalesOperations } from './features/sales-operations.js';
-import { bindAuthControls, loadSavedAuthConfig } from './features/auth-screen.js';
 
 let downloadBackup, restoreBackup;
 let renderPurchasing, addSupplierDialog, receiveGoodsDialog;
@@ -81,6 +79,7 @@ function openPage(name) {
   activePage = name;
   document.querySelectorAll('.page').forEach(page => page.classList.toggle('active', page.id === `page-${name}`));
   document.querySelectorAll('.nav-btn').forEach(button => button.classList.toggle('active', button.dataset.page === name));
+  if (name === 'sale') { saleCatalog.resetPage(); renderCategories(); renderSaleProducts(); }
   if (name === 'products') productManagement.renderProducts();
   if (name === 'customers') renderCustomers();
   if (name === 'purchasing') renderPurchasing();
@@ -121,8 +120,13 @@ function renderSettings() {
 }
 
 async function factoryResetKeepOwner() {
-  const input = prompt('คำเตือน: การคืนค่าเริ่มต้นจะลบข้อมูลทั้งหมดในเครื่อง (สินค้า, หมวดหมู่, กลุ่มสินค้า, ลูกค้า, ผู้จำหน่าย, บิล, ประวัติการขาย, รายการเงินสด และคิวซิงก์)\n\nระบบจะคงไว้เฉพาะบัญชีเจ้าของร้านเท่านั้น\nพิมพ์คำว่า RESET เพื่อยืนยัน:');
+  const input = prompt('คำเตือน: การคืนค่าเริ่มต้นจะลบข้อมูลทั้งหมดทั้งในเครื่องและบน Supabase แบบกู้คืนไม่ได้ ควรกดสำรองข้อมูลก่อน (สินค้า, หมวดหมู่, กลุ่มสินค้า, ลูกค้า, ผู้จำหน่าย, บิล, ประวัติการขาย, รายการเงินสด และคิวซิงก์)\n\nระบบจะคงไว้เฉพาะบัญชีเจ้าของร้านเท่านั้น\nพิมพ์คำว่า RESET เพื่อยืนยัน:');
   if (!input || input.trim().toUpperCase() !== 'RESET') return;
+
+  const supabase = await getSupabase();
+  if (!supabase || !navigator.onLine) throw new Error('ต้องเชื่อมต่ออินเทอร์เน็ตและ Supabase ก่อนคืนค่าเริ่มต้น (ยังไม่ได้ลบอะไร)');
+  const { error } = await supabase.rpc('pos_factory_reset', { p_confirm: 'RESET' });
+  if (error) throw new Error(`ล้างข้อมูลบน Supabase ไม่สำเร็จ (ยังไม่ได้ลบข้อมูลในเครื่อง): ${error.message}`);
 
   const preservedOwnerId = state.ownerId;
   const preservedOwnerName = state.ownerName || '';
@@ -345,7 +349,7 @@ async function startApp() {
     if (schemaCheck.error) {
       if (state.ownerId && isNetworkError(String(schemaCheck.error.message || schemaCheck.error))) offlineMode = true;
       else throw schemaCheck.error;
-    } else if (Number(schemaCheck.data) !== SCHEMA_VERSION) throw new Error(`เวอร์ชันฐานข้อมูลไม่ตรงกับ SMART-POS v${APP_VERSION} (ได้รับ ${schemaCheck.data} ต้องเป็น ${SCHEMA_VERSION}) โปรดตรวจสอบ SQL Setup ให้คืนค่า schema version 102`);
+    } else if (Number(schemaCheck.data) !== SCHEMA_VERSION) throw new Error(`เวอร์ชันฐานข้อมูลไม่ตรงกับ SMART-POS v${APP_VERSION} (ได้รับ ${schemaCheck.data} ต้องเป็น ${SCHEMA_VERSION}) กรุณารันไฟล์ PATCH-1.0.1-to-1.0.2.sql`);
     if (!offlineMode) {
       const ownerCheck = await client.rpc('is_pos_owner');
       if (ownerCheck.error) {
@@ -429,11 +433,42 @@ function refreshReportsIfVisible() {
 }
 
 async function init() {
-  // หน้าลงชื่อเข้าใช้แยกเป็นโมดูล; ผูกปุ่มก่อนอ่าน IndexedDB
-  bindAuthControls({
-    $, saveSupabaseConfig, signIn, loadLocalState, startApp, showMessage
-  });
-  await loadSavedAuthConfig({ $, getSupabaseConfig, loadLocalState, showMessage });
+  // ผูกปุ่มยืนยันตัวตนก่อนอ่าน IndexedDB เพื่อไม่ให้ปุ่มค้างเมื่อฐานข้อมูลในเครื่องอ่านไม่สำเร็จ
+  $('save-config').onclick = async () => {
+    const button = $('save-config');
+    button.disabled = true;
+    try {
+      await saveSupabaseConfig($('cfg-url').value, $('cfg-key').value);
+      showMessage('บันทึกการตั้งค่าในเครื่องแล้ว กรุณากดเข้าสู่ระบบ');
+    } catch (error) {
+      showMessage(error?.message || 'บันทึกการเชื่อมต่อไม่สำเร็จ', true);
+    } finally {
+      button.disabled = false;
+    }
+  };
+  $('sign-in').onclick = async () => {
+    const button = $('sign-in');
+    button.disabled = true;
+    try {
+      await signIn($('auth-email').value, $('auth-password').value);
+      await loadLocalState();
+      await startApp();
+    } catch (error) {
+      showMessage(error?.message || String(error) || 'เข้าสู่ระบบไม่สำเร็จ', true);
+    } finally {
+      button.disabled = false;
+    }
+  };
+
+  // โหลดข้อมูลเดิมหลังจากปุ่มพร้อมใช้งานแล้ว และแจ้งเหตุหาก IndexedDB มีปัญหา
+  try {
+    await loadLocalState();
+    const config = await getSupabaseConfig();
+    if (config) { $('cfg-url').value = config.url; $('cfg-key').value = config.key; }
+  } catch (error) {
+    showMessage(`เริ่มต้นฐานข้อมูลในเครื่องไม่สำเร็จ: ${error?.message || error}`, true);
+    console.error('SMART-POS startup/local database error:', error);
+  }
   $('sign-out').onclick = async () => { await signOut(); location.reload(); };
   document.querySelectorAll('.nav-btn').forEach(button => button.addEventListener('click', () => openPage(button.dataset.page)));
   $('sale-search').addEventListener('input', debounce(() => { saleCatalog.resetPage(); renderSaleProducts(); }, 200));

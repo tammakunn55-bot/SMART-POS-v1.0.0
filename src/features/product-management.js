@@ -1,6 +1,6 @@
 // ระบบจัดการสินค้าและหมวดหมู่สินค้า
 import { showError } from '../services/error-log.js';
-import { findDuplicateGroups, deactivateDuplicates, inspectProductQuality, severityOf, TYPE_LABELS, findingsToCsv, splitExistingNames, normalizeName } from './product-health.js';
+import { findDuplicateGroups, deactivateDuplicates, inspectProductQuality, severityOf, TYPE_LABELS, findingsToCsv, splitExistingNames, normalizeName, autoFixProducts } from './product-health.js';
 import { TABLE_COLUMNS as PRODUCT_COLUMNS, cellHtml, rowNotes, applyCellEdit } from './product-table.js';
 
 
@@ -721,13 +721,30 @@ export function createProductManagement({
       .map(([type, label]) => `<button type="button" class="chip ${healthFilter === type ? 'active' : ''}" data-health-filter="${type}">${esc(label)}</button>`).join('');
 
     const root = $('modal-root');
-    root.innerHTML = `<div class="modal"><div class="modal-box stack" style="width:min(720px,100%)"><div class="row between"><h2 style="margin:0;font-size:18px">ตรวจสุขภาพข้อมูลสินค้า</h2><button class="btn small" id="health-close" type="button">ปิด</button></div><div class="notice">${findings.length ? `ผิดพลาด ${errors.toLocaleString('th-TH')} · ควรตรวจ ${(findings.length - errors).toLocaleString('th-TH')} · กลุ่มชื่อซ้ำ ${groups.length.toLocaleString('th-TH')}` : 'ไม่พบปัญหาข้อมูลสินค้า'}</div>${failedSync ? `<div class="notice error">มีรายการซิงก์ไม่สำเร็จ ${failedSync} รายการ ฐานข้อมูลอาจไม่ตรงกับเครื่องนี้ (กดปุ่ม "ซิงก์" เพื่อดูรายละเอียด)</div>` : ''}<div class="row" style="flex-wrap:wrap"><button class="btn" id="health-repair" type="button">ซ่อมช่องว่างชื่อสินค้า/หน่วย</button><button class="btn" id="health-merge-safe" type="button" ${safeGroups.length ? '' : 'disabled'}>ปิดตัวซ้ำที่เหมือนกัน (${safeGroups.length} กลุ่ม)</button><button class="btn" id="health-export" type="button" ${findings.length ? '' : 'disabled'}>ส่งออกรายงาน CSV</button><button class="btn" id="health-rescan" type="button">ตรวจซ้ำ</button></div><div class="category-strip" style="flex-shrink:0">${chips}</div><div id="health-result-list" class="stack" style="overflow:auto;max-height:50vh"></div></div></div>`;
+    root.innerHTML = `<div class="modal"><div class="modal-box stack" style="width:min(720px,100%)"><div class="row between"><h2 style="margin:0;font-size:18px">ตรวจสุขภาพข้อมูลสินค้า</h2><button class="btn small" id="health-close" type="button">ปิด</button></div><div class="notice">${findings.length ? `ผิดพลาด ${errors.toLocaleString('th-TH')} · ควรตรวจ ${(findings.length - errors).toLocaleString('th-TH')} · กลุ่มชื่อซ้ำ ${groups.length.toLocaleString('th-TH')}` : 'ไม่พบปัญหาข้อมูลสินค้า'}</div>${failedSync ? `<div class="notice error">มีรายการซิงก์ไม่สำเร็จ ${failedSync} รายการ ฐานข้อมูลอาจไม่ตรงกับเครื่องนี้ (กดปุ่ม "ซิงก์" เพื่อดูรายละเอียด)</div>` : ''}<div class="row" style="flex-wrap:wrap"><button class="btn" id="health-repair" type="button">ซ่อมช่องว่างชื่อสินค้า/หน่วย</button><button class="btn" id="health-merge-safe" type="button" ${safeGroups.length ? '' : 'disabled'}>ปิดตัวซ้ำที่เหมือนกัน (${safeGroups.length} กลุ่ม)</button><button class="btn" id="health-export" type="button" ${findings.length ? '' : 'disabled'}>ส่งออกรายงาน CSV</button><button class="btn" id="health-rescan" type="button">ตรวจซ้ำ</button></div><fieldset class="card stack" style="padding:10px"><legend>แก้ไขอัตโนมัติ</legend><label><input type="checkbox" id="fix-price" checked> ตั้งราคาที่ต่ำกว่าทุนหรือเป็น 0 = ทุน + <input class="field" id="fix-profit" type="number" min="0" value="20" style="width:80px" aria-label="กำไรเปอร์เซ็นต์"> %</label><label><input type="checkbox" id="fix-names" checked> เติมเลขให้ชื่อรุ่นที่ซ้ำ</label><div class="muted" style="font-size:12px">ติ๊กรายการด้านล่างเพื่อแก้เฉพาะที่เลือก ถ้าไม่ติ๊กจะแก้ทั้งหมด</div><button class="btn primary" id="health-autofix" type="button">แก้ไขอัตโนมัติ</button></fieldset><div class="category-strip" style="flex-shrink:0">${chips}</div><div id="health-result-list" class="stack" style="overflow:auto;max-height:50vh"></div></div></div>`;
     $('health-close').onclick = () => { root.innerHTML = ''; };
     $('health-rescan').onclick = () => showProductHealth();
     $('health-repair').onclick = async () => {
       try {
         const { touched, repaired } = repairProductWhitespace(state.products);
         if (!repaired) return alert('ไม่พบช่องว่างส่วนเกินในชื่อที่ซ่อมได้');
+        bumpDataVersion();
+        await saveState({ products:touched, meta:false });
+        renderProducts(); renderSaleProducts(); await safeSync();
+        showProductHealth();
+      } catch (error) { showError(error); }
+    };
+    $('health-autofix').onclick = async () => {
+      try {
+        const options = {
+          price: $('fix-price').checked, names: $('fix-names').checked,
+          profit: Math.max(0, Number($('fix-profit').value) || 0),
+          ids: new Set([...root.querySelectorAll('[data-health-pick]:checked')].map(box => box.dataset.healthPick))
+        };
+        const preview = autoFixProducts(structuredClone(state.products), options);
+        if (!preview.fixed) return alert('ไม่มีรายการที่แก้อัตโนมัติได้ตามตัวเลือกนี้');
+        if (!confirm(`จะแก้ไข ${preview.fixed} จุด ในสินค้า ${preview.touched.length} รายการ ยืนยันหรือไม่?`)) return;
+        const { touched } = autoFixProducts(state.products, options);
         bumpDataVersion();
         await saveState({ products:touched, meta:false });
         renderProducts(); renderSaleProducts(); await safeSync();
@@ -761,7 +778,7 @@ export function createProductManagement({
     list.innerHTML = shown.slice(0, HEALTH_LIMIT).map((finding, index) => {
       const editable = Boolean(finding.productId && (finding.variantId || finding.type === 'variants' || finding.type === 'product-code-duplicate'));
       const label = finding.type === 'variants' ? 'เพิ่มรุ่น' : finding.type === 'variant-stock' ? 'ปรับสต็อก' : 'แก้ไข';
-      return `<div class="card row between" style="gap:10px;padding:10px"><span class="grow"><b>${esc(finding.productName)}</b><span class="muted"> · ${esc(finding.detail)}</span></span><div class="row"><button class="btn small" type="button" data-health-edit="${index}" ${editable ? '' : 'disabled'}>${editable ? label : 'แก้ไขไม่ได้'}</button><button class="btn small danger" type="button" data-health-delete="${index}" ${finding.productId ? '' : 'disabled'}>ลบสินค้าจริง</button></div></div>`;
+      return `<div class="card row between" style="gap:10px;padding:10px"><input type="checkbox" data-health-pick="${esc(finding.variantId)}" aria-label="เลือก ${esc(finding.productName)}" style="width:22px;height:22px" ${finding.variantId ? '' : 'disabled'}><span class="grow"><b>${esc(finding.productName)}</b><span class="muted"> · ${esc(finding.detail)}</span></span><div class="row"><button class="btn small" type="button" data-health-edit="${index}" ${editable ? '' : 'disabled'}>${editable ? label : 'แก้ไขไม่ได้'}</button><button class="btn small danger" type="button" data-health-delete="${index}" ${finding.productId ? '' : 'disabled'}>ลบสินค้าจริง</button></div></div>`;
     }).join('') + more(shown.length);
     list.querySelectorAll('[data-health-edit]').forEach(button => button.addEventListener('click', () => {
       const finding = shown[Number(button.dataset.healthEdit)];

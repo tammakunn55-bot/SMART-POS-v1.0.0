@@ -85,8 +85,15 @@ function saleCardHtml({ product, variant }) {
     </div>`;
 }
 
+function emptyReason() {
+  if (!state.products.length) return 'ยังไม่มีสินค้า';
+  if (!saleIndex.rows.length) return 'สินค้าทั้งหมดถูกตั้งเป็น "เลิกขาย" หรือปิดรุ่น — เปิดขายได้ที่หน้าจัดการสินค้า';
+  return 'ไม่พบสินค้าตามคำค้นหรือหมวดหมู่ที่เลือก';
+}
+
 function renderSaleProducts() {
-  ensureSaleIndex();
+  buildSaleIndex(); // สร้างใหม่ทุกครั้ง กันดัชนีค้างเมื่อข้อมูลเปลี่ยนโดยไม่ได้แจ้งเวอร์ชัน
+  if (activeCategory && !state.categories.some(c => c.id === activeCategory)) activeCategory = null;
   const rawQuery = $('sale-search').value.trim();
   const tokens = rawQuery.toLocaleLowerCase('th').split(/\s+/).filter(Boolean);
   let categorySet = null;
@@ -152,7 +159,7 @@ function renderSaleProducts() {
     ? visible.map(item => item.kind === 'group'
         ? saleGroupCardHtml(item.group, item.count, item.minPrice, item.maxPrice, item.cover)
         : saleCardHtml(item.entry)).join('')
-    : '<div class="empty" style="grid-column:1/-1">ไม่พบสินค้า</div>';
+    : '<div class="empty" style="grid-column:1/-1">' + esc(emptyReason()) + '</div>';
 
   $('sale-page-label').textContent = `แสดง ${displayItems.length ? first + 1 : 0}-${first + visible.length} จาก ${displayItems.length.toLocaleString('th-TH')} รายการ · หน้า ${salePage}/${pageCount}`;
   $('sale-page-prev').disabled = salePage <= 1;
