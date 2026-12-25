@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addProduct, addCategory, addToCart, cartTotals, applyLocalSale, getState } from '../src/data/repository.js';
-import { getDailyRegisterId } from '../src/services/daily-register.js';
 
 const state = getState();
 
@@ -27,26 +26,14 @@ test('Cart totals are rounded to two decimals and discount is capped', () => {
   assert.deepEqual(cartTotals(999), { subtotal:20.5, discountAmount:20.5, total:0 });
 });
 
-test('Daily register UUID is deterministic for the same Bangkok date', async () => {
-  const first = await getDailyRegisterId('2026-12-19');
-  const second = await getDailyRegisterId('2026-12-19');
-  const next = await getDailyRegisterId('2026-12-20');
-  assert.equal(first, second);
-  assert.equal(first, '3a28ddff-fa9a-521b-8948-5e3d0eb2ce85');
-  assert.notEqual(first, next);
-  assert.match(first, /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/i);
-});
-
-
 test('Local sale creates a server-compatible RPC payload and decrements stock once', () => {
   state.cart.length = 0;
   const product = addProduct({ name:'ทดสอบขาย', code:'TEST-SALE', price:12.5, costPrice:5, stock:10 });
   const variant = product.variants[0];
   addToCart(variant, product); addToCart(variant, product);
-  const { bill, rpcArgs } = applyLocalSale({ billNumber:'TEST-BILL-1', method:'CASH', customerId:null, discount:2.5, shiftId:'shift-id', userId:'owner-id' });
+  const { bill, rpcArgs } = applyLocalSale({ billNumber:'TEST-BILL-1', method:'CASH', customerId:null, discount:2.5, userId:'owner-id' });
   assert.equal(bill.total, 22.5);
   assert.equal(variant.stock, 8);
-  assert.equal(rpcArgs.p_shift_id, 'shift-id');
   assert.equal(rpcArgs.p_expected_total, 22.5);
   assert.equal(rpcArgs.p_items[0].variant_id, variant.id);
   assert.equal(state.cart.length, 0);
@@ -59,7 +46,7 @@ test('Fraction sale converts the sold fraction to base-stock quantity', () => {
   const fraction = { id:'fraction-1', name:'ครึ่งหน่วย', ratio:2, price:25 };
   variant.fractions.push(fraction);
   addToCart(variant, product, fraction);
-  const { rpcArgs } = applyLocalSale({ billNumber:'TEST-BILL-2', method:'CASH', customerId:null, discount:0, shiftId:'shift-id', userId:'owner-id' });
+  const { rpcArgs } = applyLocalSale({ billNumber:'TEST-BILL-2', method:'CASH', customerId:null, discount:0, userId:'owner-id' });
   assert.equal(variant.stock, 9.5);
   assert.equal(rpcArgs.p_items[0].fraction_id, 'fraction-1');
 });

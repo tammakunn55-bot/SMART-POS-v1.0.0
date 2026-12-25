@@ -26,6 +26,7 @@
     @media print{body *{visibility:hidden!important}#receipt-print,#receipt-print *{visibility:visible!important}#receipt-print{display:block!important;position:absolute;inset:0;width:100%;padding:12px;color:#000;background:#fff;font-family:monospace}#receipt-print h2{text-align:center;margin:0 0 8px;font-size:18px}#receipt-print .rline{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:3px 0;border-bottom:1px dashed #bbb}#receipt-print .rcenter{text-align:center;font-size:11px;margin-top:8px}}
     @media(min-width:760px){main{padding:22px}.grid-products{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}.cart-panel{left:auto;width:440px;max-height:90vh;border-radius:22px 0 0 22px}.cart-fab{bottom:24px}.bottom-nav{left:50%;right:auto;transform:translateX(-50%);width:min(620px,96%);border:1px solid var(--line);border-radius:18px 18px 0 0}}
   </style>
+  <link rel="stylesheet" href="src/styles/sale.css">
 </head>
 <body>
   <div id="auth-screen" class="auth-wrap">
@@ -52,7 +53,7 @@
       <section id="page-sale" class="page active">
         <div class="section-head"><h1>ขายสินค้า</h1></div>
         <div class="row" style="margin-bottom:10px;flex-wrap:wrap">
-          <input id="sale-search" class="field grow" placeholder="ค้นหาชื่อ / รหัส / บาร์โค้ด / ชื่อกลุ่ม">
+          <input id="sale-search" aria-label="ค้นหาสินค้า" class="field grow" placeholder="ค้นหาชื่อ / รหัส / บาร์โค้ด / ชื่อกลุ่ม">
           <label class="row muted" style="font-size:12px;white-space:nowrap">แสดง
             <select id="sale-page-size" class="field" style="width:96px;padding:8px">
               <option value="50" selected>50</option>
@@ -72,7 +73,7 @@
           </label>
           <button class="btn" id="scan-open">สแกน</button>
         </div>
-        <div class="row"><button class="btn small" id="category-left">‹</button><div id="sale-categories" class="category-strip grow"></div><button class="btn small" id="category-right">›</button></div>
+        <div class="row"><button class="btn small" id="category-left" aria-label="เลื่อนหมวดหมู่ไปซ้าย">‹</button><div id="sale-categories" class="category-strip grow"></div><button class="btn small" id="category-right" aria-label="เลื่อนหมวดหมู่ไปขวา">›</button></div>
         <div id="sale-group-banner" class="notice row between hidden" style="margin-bottom:10px">
           <span>กำลังดูสินค้าในกลุ่ม: <b id="sale-group-name"></b></span>
           <button class="btn small" id="sale-group-back" type="button">← กลับไปหน้ารวม</button>
@@ -150,10 +151,10 @@
         </div>
       </section>
     </main>
-    <nav class="bottom-nav"><button class="nav-btn active" data-page="sale"><b>▦</b>ขาย</button><button class="nav-btn" data-page="products"><b>▤</b>สินค้า</button><button class="nav-btn" data-page="customers"><b>♙</b>ลูกค้า</button><button class="nav-btn" data-page="purchasing"><b>▣</b>จัดซื้อ</button><button class="nav-btn" data-page="reports"><b>▥</b>สรุป</button><button class="nav-btn" data-page="analyzer"><b>📊</b>วิเคราะห์</button><button class="nav-btn" data-page="settings"><b>⚙</b>ตั้งค่า</button></nav>
+    <nav class="bottom-nav"><button class="nav-btn active" data-page="sale"><b aria-hidden="true">▦</b>ขาย</button><button class="nav-btn" data-page="products"><b aria-hidden="true">▤</b>สินค้า</button><button class="nav-btn" data-page="customers"><b aria-hidden="true">♙</b>ลูกค้า</button><button class="nav-btn" data-page="purchasing"><b aria-hidden="true">▣</b>จัดซื้อ</button><button class="nav-btn" data-page="reports"><b aria-hidden="true">▥</b>สรุป</button><button class="nav-btn" data-page="analyzer"><b>📊</b>วิเคราะห์</button><button class="nav-btn" data-page="settings"><b aria-hidden="true">⚙</b>ตั้งค่า</button></nav>
     <button id="cart-fab" class="cart-fab"><span>🛒</span><span><b id="cart-count">0</b> รายการ</span><b id="cart-total">฿0.00</b></button>
     <div id="cart-backdrop" class="cart-backdrop"></div>
-    <aside id="cart-panel" class="cart-panel"><div class="row between"><h2 style="margin:0;font-size:18px">ตะกร้าสินค้า</h2><button id="cart-close" class="btn small">ปิด</button></div><div id="cart-lines"></div><div class="stack" style="margin-top:12px"><div class="row between"><span class="muted">รวมสินค้า</span><b id="cart-subtotal">฿0.00</b></div><div class="row"><span class="muted">ส่วนลด</span><input id="cart-discount" type="number" min="0" step="0.01" value="0" class="field" style="max-width:130px;margin-left:auto"></div><div class="row between"><b>ยอดสุทธิ</b><strong id="cart-grand" style="font-size:22px;color:#1d4ed8">฿0.00</strong></div><select id="pay-method" class="field"><option value="CASH">เงินสด</option><option value="TRANSFER">โอนเงิน</option><option value="CREDIT">ขายเชื่อ</option></select><select id="sale-customer" class="field hidden"><option value="">เลือกลูกค้า</option></select><div id="cash-received-wrap" class="row"><input id="cash-received" class="field" type="number" min="0" placeholder="รับเงินมา"><span id="cash-change" class="muted" style="white-space:nowrap">เงินทอน ฿0.00</span></div><div class="row"><button id="hold-bill" class="btn grow">พักบิล</button><button id="recall-bill" class="btn grow">เรียกบิล</button></div><button id="sale-submit" class="btn green">บันทึกการขาย</button><div id="sale-note" class="muted" style="font-size:12px"></div></div></aside>
+    <aside id="cart-panel" aria-label="ตะกร้าสินค้า" class="cart-panel"><div class="row between"><h2 style="margin:0;font-size:18px">ตะกร้าสินค้า</h2><button id="cart-close" class="btn small">ปิด</button></div><div id="cart-lines"></div><div class="stack" style="margin-top:12px"><div class="row between"><span class="muted">รวมสินค้า</span><b id="cart-subtotal">฿0.00</b></div><div class="row"><span class="muted">ส่วนลด</span><input id="cart-discount" aria-label="ส่วนลด (บาท)" type="number" min="0" step="0.01" value="0" class="field" style="max-width:130px;margin-left:auto"></div><div class="row between"><b>ยอดสุทธิ</b><strong id="cart-grand" style="font-size:22px;color:#1d4ed8">฿0.00</strong></div><select id="pay-method" aria-label="วิธีชำระเงิน" class="field"><option value="CASH">เงินสด</option><option value="TRANSFER">โอนเงิน</option><option value="CREDIT">ขายเชื่อ</option></select><select id="sale-customer" aria-label="ลูกค้า" class="field hidden"><option value="">เลือกลูกค้า</option></select><div id="cash-received-wrap" class="row"><input id="cash-received" aria-label="จำนวนเงินที่รับ" class="field" type="number" min="0" placeholder="รับเงินมา"><span id="cash-change" aria-live="polite" class="muted" style="white-space:nowrap">เงินทอน ฿0.00</span></div><div class="row"><button id="hold-bill" class="btn grow">พักบิล</button><button id="recall-bill" class="btn grow">เรียกบิล</button></div><button id="sale-submit" class="btn green">บันทึกการขาย</button><div id="sale-note" class="muted" style="font-size:12px"></div></div></aside>
   </div>
   <div id="modal-root"></div>
   <div id="app-toast" class="app-toast" role="status" aria-live="polite"></div>

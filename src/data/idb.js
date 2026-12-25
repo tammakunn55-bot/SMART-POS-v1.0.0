@@ -72,32 +72,12 @@ export async function stateDelete(key) {
 }
 
 // ฟังก์ชันเฉพาะสำหรับรูปสินค้าแยกเก็บเป็น Blob เพื่อความลื่นไหลของระบบ
-export async function imageGet(productId) {
-  const db = await openDatabase();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction('images', 'readonly');
-    const req = tx.objectStore('images').get(productId);
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
-
 export async function imageSet(productId, blob) {
   const db = await openDatabase();
   return new Promise((resolve, reject) => {
     const tx = db.transaction('images', 'readwrite');
     tx.objectStore('images').put(blob, productId);
     tx.oncomplete = () => resolve(blob);
-    tx.onerror = () => reject(tx.error);
-  });
-}
-
-export async function imageDelete(productId) {
-  const db = await openDatabase();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction('images', 'readwrite');
-    tx.objectStore('images').delete(productId);
-    tx.oncomplete = resolve;
     tx.onerror = () => reject(tx.error);
   });
 }

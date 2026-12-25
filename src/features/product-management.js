@@ -810,7 +810,7 @@ export function createProductManagement({
         const enteredFractionPrice = String(form.get('fractionPrice') || '').trim();
         const fractionPrice = enteredFractionPrice
           ? parseNonNegative(enteredFractionPrice, 'ราคาขายหน่วยย่อย')
-          : roundMoneyValue(price / ratio);
+          : roundMoney(price / ratio);
         if ((variant.fractions || []).some(item => item.id !== selectedFraction?.id && item.name.trim().toLocaleLowerCase('th') === fractionName.toLocaleLowerCase('th'))) {
           throw new Error('ชื่อหน่วยย่อยนี้มีอยู่แล้ว');
         }

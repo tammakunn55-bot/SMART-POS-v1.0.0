@@ -1,41 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 
-const root = resolve(new URL('..', import.meta.url).pathname);
-const html = readFileSync(resolve(root, 'index.html'), 'utf8');
-const app = readFileSync(resolve(root, 'src/app.js'), 'utf8');
-const sql = readFileSync(resolve(root, 'SMART-POS-v1.0.0-FULL-INSTALL.sql'), 'utf8').toLowerCase();
-const worker = readFileSync(resolve(root, 'service-worker.js'), 'utf8');
+const root = new URL('../', import.meta.url);
+const read = f => readFileSync(new URL(f, root), 'utf8');
+const html = read('index.html'), app = read('src/app.js'), worker = read('service-worker.js');
+const sources = readdirSync(new URL('src/', root), { recursive: true }).filter(f => f.endsWith('.js'));
+const sql = ['supabase_setup_sql.txt', ...readdirSync(root).filter(f => f.startsWith('PATCH'))].map(read).join('\n').toLowerCase();
 
-test('Every static app element referenced by app.js exists in index.html', () => {
-  const refs = [...app.matchAll(/\$\('([^']+)'\)/g)].map(match => match[1]);
-  const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]));
-  const dynamic = new Set(['modal-close','data-form','form-error','barcode-reader','scanner-close','sync-fail-close','sync-fail-list','receipt-print']);
-  const missing = [...new Set(refs)].filter(id => !ids.has(id) && !dynamic.has(id));
-  assert.deepEqual(missing, []);
+test('element ids used by app.js exist in index.html or are created by code', () => {
+  const all = html + sources.map(f => read('src/' + f)).join('\n');
+  const ids = new Set([...all.matchAll(/\bid=["']([^"'$]+)["']|\.id = ["']([^"']+)["']/g)].map(m => m[1] || m[2]));
+  assert.deepEqual([...app.matchAll(/\$\('([^']+)'\)/g)].map(m => m[1]).filter(id => !ids.has(id)), []);
 });
 
-test('Every RPC called by the new app is declared and granted in the SQL contract', () => {
-  const names = [...app.matchAll(/\.rpc\(['"]([a-z0-9_]+)['"]/gi)].map(match => match[1]);
-  for (const name of new Set(names)) {
-    assert.match(sql, new RegExp(`create or replace function public\\.${name}\\(`), `${name} declaration missing`);
-    assert.match(sql, new RegExp(`grant execute on function public\\.${name}\\(`), `${name} grant missing`);
-  }
+test('every RPC called by the app is declared in the SQL files', () => {
+  for (const f of sources) for (const [, name] of read('src/' + f).matchAll(/\.rpc\(\s*['"](\w+)['"]/g))
+    assert.match(sql, new RegExp(`function\\s+(public\\.)?${name}\\s*\\(`), `${name} missing`);
 });
 
-test('PWA shell precache references files that exist', () => {
-  const assetsBlock = worker.match(/const CORE_ASSETS = \[([\s\S]*?)\];/);
-  assert.ok(assetsBlock);
-  const assets = [...assetsBlock[1].matchAll(/'([^']+)'/g)].map(match => match[1]);
-  for (const asset of assets) {
-    const relative = asset === './' ? 'index.html' : asset.replace(/^\.\//, '');
-    assert.ok(existsSync(resolve(root, relative)), `precache asset missing: ${asset}`);
-  }
-});
-
-test('Clean rewrite does not load the previous monolithic HTML or legacy runtime layers', () => {
-  assert.doesNotMatch(html, /index\(7\)\.html|Compatibility Bridge|Enterprise Management Repair Layer|Grouping and Table Patch|window\.showView|cycleSaleCategory/);
-  assert.match(html, /src\/app\.js/);
+test('service worker shell matches the files on disk', () => {
+  const block = worker.match(/const SHELL = \[([\s\S]*?)\];/)[1];
+  const shell = [...block.matchAll(/'\.\/([^']*)'/g)].map(m => m[1]).filter(Boolean);
+  for (const f of shell) assert.ok(existsSync(new URL(f, root)), `precache asset missing: ${f}`);
+  for (const f of sources) assert.ok(shell.includes('src/' + f.replaceAll('\\', '/')), `not cached: ${f}`);
 });

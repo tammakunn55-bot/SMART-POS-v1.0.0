@@ -3,10 +3,10 @@
 //   ออฟไลน์ใช้ชุดที่แคชไว้
 // - สคริปต์จาก CDN ที่แอปใช้ (supabase-js, html5-qrcode): แคชไว้ใช้ตอนออฟไลน์
 // - การเรียก Supabase (API/Storage) ไม่ผ่านตัวนี้เลย
-const CACHE = 'smart-pos-v100-auth-fix-shell';
+const CACHE = 'smart-pos-v100-modules-shell';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png',
-  './src/app.js', './src/core/config.js', './src/core/device.js',
+  './src/styles/sale.css', './src/app.js', './src/ui/a11y.js', './src/features/cart.js', './src/features/purchasing.js', './src/features/backup.js', './src/core/config.js', './src/core/device.js',
   './src/features/sale-catalog.js', './src/features/sales-operations.js', './src/features/product-management.js', './src/features/product-health.js', './src/features/product-table.js', './src/features/reports.js',
   './src/data/idb.js', './src/data/repository.js', './src/data/supabase.js',
   './src/services/sync-engine.js', './src/services/image-import.js', './src/services/error-log.js', './src/services/sound-effects.js'
