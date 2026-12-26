@@ -435,12 +435,14 @@ async function startApp() {
       : state.products.length
         ? ''
         : 'เชื่อมต่อได้ แต่ไม่พบสินค้าในฐานข้อมูลสำหรับบัญชีนี้';
-  } else {
+    } else {
     $('sale-note').textContent = state.products.length
       ? 'กำลังใช้งานข้อมูลในเครื่อง (ออฟไลน์)'
       : 'ออฟไลน์และยังไม่มีสินค้าในเครื่อง';
   }
+}
 
+// ระบบธุรกรรมการขายแยกไว้ใน features/sales.js
 // ระบบธุรกรรมการขายแยกไว้ใน features/sales.js
 let salesOperations;
 let holdCurrentBill, recallHeldBill, submitSale, receiveCustomerPayment, returnBill, addCashEntry, payPayable;
