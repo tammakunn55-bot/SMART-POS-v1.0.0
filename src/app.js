@@ -450,7 +450,7 @@ const reportsFeature = createReportsFeature({
   isVisible: () => activePage === 'reports'
 });
 
-salesOperations = createSales({
+salesOperations = createSales({ updateCustomerSelect,
   $, esc, state, newId, saveState, renderCart: () => renderCart(),
   showCart: open => showCart(open), money, cartTotals, notify, playSoundEffect, enqueueOperation,
   roundMoney, todayKey, getDeviceId, prepareLocalSale, commitSaleTransaction, ownerId: () => ownerId,

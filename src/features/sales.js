@@ -3,7 +3,7 @@
 // ทำหน้าที่พักบิล คำนวณ/บันทึกการขาย และพิมพ์ใบเสร็จ
 // ========================================
 export function createSales(deps) {
-  const {
+  const { updateCustomerSelect,
     $, esc, state, newId, saveState, renderCart, showCart, money, cartTotals,
     notify, playSoundEffect, todayKey, getDeviceId,
     prepareLocalSale, commitSaleTransaction, ownerId: getOwnerId, safeSync, syncStatus, renderSaleProducts,
@@ -96,5 +96,5 @@ async function submitSale() {
   }
 }
 
-  return { holdCurrentBill, recallHeldBill, submitSale, receiveCustomerPayment, returnBill, addCashEntry };
+  return { holdCurrentBill, recallHeldBill, submitSale };
 }
