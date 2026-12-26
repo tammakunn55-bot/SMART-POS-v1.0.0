@@ -126,32 +126,3 @@ export function splitExistingNames(imported, existing) {
     repeated: imported.filter(p => known.has(normalizeName(p.name)))
   };
 }
-
-// แก้อัตโนมัติเฉพาะเรื่องที่คำนวณได้แน่นอน ตามตัวเลือกของผู้ใช้
-// ids = รหัสรุ่นที่ผู้ใช้ติ๊กเลือก (ว่าง = ทุกรุ่น)
-export function autoFixProducts(products, { price = false, names = false, profit = 20, ids = new Set() } = {}) {
-  const touched = new Set();
-  let fixed = 0;
-  for (const product of products) {
-    if (product.active === false) continue;
-    const used = new Set();
-    for (const variant of activeVariants(product)) {
-      const picked = !ids.size || ids.has(variant.id);
-      const cost = Number(variant.costPrice), current = Number(variant.price);
-      if (price && picked && cost > 0 && current < cost) {
-        variant.price = Math.ceil(cost * (1 + profit / 100) * 100) / 100;
-        touched.add(product); fixed++;
-      }
-      let name = String(variant.name || '').trim();
-      if (names && picked && name && used.has(normalizeName(name))) {
-        let n = 2;
-        while (used.has(normalizeName(`${name} (${n})`))) n++;
-        variant.name = name = `${name} (${n})`;
-        touched.add(product); fixed++;
-      }
-      used.add(normalizeName(name));
-    }
-  }
-  for (const product of touched) product.dirty = true;
-  return { touched: [...touched], fixed };
-}

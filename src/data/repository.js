@@ -37,7 +37,7 @@ export const bumpDataVersion = () => { dataVersion++; };
  *   saveState({ del: { bills: [id] } }) -> ลบแถว
  *   saveState({ ..., meta: false })     -> ไม่เขียน meta
  */
-export async function saveState(spec = {}) {
+export function buildStateWriteOps(spec = {}) {
   const ops = [];
   for (const name of Object.keys(TABLES)) {
     const value = spec[name];
@@ -46,7 +46,32 @@ export async function saveState(spec = {}) {
     else if (value?.length || del?.length) ops.push({ store: name, put: value || [], del: del || [] });
   }
   if (spec.meta !== false) ops.push({ store: 'meta', entries: Object.fromEntries(META_KEYS.map(key => [key, state[key]])) });
-  await idbWrite(ops);
+  return ops;
+}
+
+export async function saveState(spec = {}) {
+  await idbWrite(buildStateWriteOps(spec));
+}
+
+// บันทึกข้อมูลธุรกิจและคิวซิงก์ใน IndexedDB transaction เดียว
+// หาก transaction ล้มเหลว จะไม่มีคิวหรือข้อมูลธุรกิจถูกเขียนเพียงบางส่วน
+export async function commitOperationState(operationOrOperations, spec = {}) {
+  const operations = operationOrOperations == null ? [] : (Array.isArray(operationOrOperations) ? operationOrOperations : [operationOrOperations]);
+  const queueDeletes = spec.queueDelete || [];
+  if ((!operations.length && !queueDeletes.length) || operations.some(operation => !operation?.type)) throw new Error('ไม่พบรายการเปลี่ยนแปลงสำหรับบันทึก');
+  const now = Date.now();
+  const queued = operations.map((operation, index) => ({
+    ...operation,
+    id: operation.id || newId(),
+    status: 'pending',
+    tries: 0,
+    createdAt: now + index
+  }));
+  await idbWrite([
+    ...buildStateWriteOps(spec),
+    { store: 'queue', put: queued, del: queueDeletes }
+  ]);
+  return Array.isArray(operationOrOperations) ? queued : queued[0];
 }
 
 // ย้ายข้อมูลจากรูปแบบเดิม (ก้อนเดียว app-state-v1) ไปเป็นรายตาราง แล้วลบก้อนเดิมทิ้ง
@@ -250,8 +275,8 @@ async function doPull(force) {
   const variantOnly = catalogFull ? [] : variantRows.filter(v => !changedIds.has(v.product_id) && heldVariants.get(v.id)?.updatedAt !== v.updated_at);
   let extraFractions = [];
   if (variantOnly.length) {
-    const unknown = variantOnly.filter(v => !heldVariants.has(v.id)).map(v => v.id);
-    if (unknown.length) extraFractions = await fetchByIds(client, 'product_fractions', 'variant_id', unknown);
+    // ต้องดึงหน่วยย่อยของรุ่นที่เปลี่ยนด้วย เพื่อให้ snapshot ฝั่งเซิร์ฟเวอร์ครบถ้วน
+    extraFractions = await fetchByIds(client, 'product_fractions', 'variant_id', variantOnly.map(v => v.id));
   }
 
   const pend = pendingFromQueue(await queueList());
@@ -275,7 +300,7 @@ async function doPull(force) {
     const localVariants = new Map((local?.variants || []).map(v => [v.id, v]));
     const remote = {
       id: p.id, code: p.sku || '', name: p.name,
-      imageUrl: local?.imageLocalData || p.image_url || '', imageLocalData: local?.imageLocalData || '', imageRemoteUrl: p.image_url || '',
+      imageUrl: p.image_url || '', imageLocalData: '', imageRemoteUrl: p.image_url || '',
       minStockAlert: Number(p.min_stock_alert || 0), active: p.is_active !== false, categoryIds: linksBy.get(p.id) || [],
       variants: (variantsBy.get(p.id) || []).map(v => {
         const mapped = mapVariant(v, localVariants.get(v.id), fractionsBy.get(v.id) || [], pend);
@@ -285,12 +310,22 @@ async function doPull(force) {
     };
     let merged = remote;
     if (local?.dirty) {
-      const variants = remote.variants.map(rv => {
-        const lv = localVariants.get(rv.id);
-        return lv ? { ...rv, ...lv, stock: pend.stock.has(rv.id) ? lv.stock : rv.stock, openingStock: rv.openingStock, stockSeeded: rv.stockSeeded } : rv;
-      });
-      for (const lv of local.variants || []) if (!remote.variants.some(rv => rv.id === lv.id)) variants.push(lv);
-      merged = { ...remote, ...local, variants };
+      // หากมีผู้ใช้อุปกรณ์อื่นแก้แถวสินค้า หลังจากเครื่องนี้ดึงข้อมูลครั้งล่าสุด
+      // ห้ามเลือกเขียนทับให้อัตโนมัติ: เก็บ snapshot ฝั่งเซิร์ฟเวอร์ไว้ให้เจ้าของตัดสินใจ
+      const serverChanged = !!(local.serverSynced && local.serverUpdatedAt && local.serverUpdatedAt !== p.updated_at);
+      if (serverChanged) {
+        merged = { ...local, syncConflict: {
+          kind: 'product', detectedAt: Date.now(), localServerUpdatedAt: local.serverUpdatedAt,
+          remoteServerUpdatedAt: p.updated_at, remote
+        } };
+      } else {
+        const variants = remote.variants.map(rv => {
+          const lv = localVariants.get(rv.id);
+          return lv ? { ...rv, ...lv, stock: pend.stock.has(rv.id) ? lv.stock : rv.stock, openingStock: rv.openingStock, stockSeeded: rv.stockSeeded, updatedAt:rv.updatedAt } : rv;
+        });
+        for (const lv of local.variants || []) if (!remote.variants.some(rv => rv.id === lv.id)) variants.push(lv);
+        merged = { ...remote, ...local, variants };
+      }
     }
     if (indexById.has(p.id)) state.products[indexById.get(p.id)] = merged;
     else { indexById.set(p.id, state.products.push(merged) - 1); }
@@ -307,10 +342,21 @@ async function doPull(force) {
       local.variants = [...(local.variants || []), mapVariant(v, null, mapFractions(extraFractionsBy.get(v.id) || []), pend)];
     } else {
       const lv = local.variants[at];
-      const rv = mapVariant(v, lv, lv.fractions || [], pend);
-      local.variants[at] = local.dirty
-        ? { ...rv, ...lv, stock: pend.stock.has(v.id) ? lv.stock : rv.stock, openingStock: rv.openingStock, stockSeeded: rv.stockSeeded }
-        : rv;
+      const rv = mapVariant(v, lv, mapFractions(extraFractionsBy.get(v.id) || []), pend);
+      const definitionFields = ['name','barcode','sku','price','costPrice','active'];
+      const definitionChanged = definitionFields.some(field => String(lv[field] ?? '') !== String(rv[field] ?? '')) ||
+        JSON.stringify((lv.fractions || []).map(f => [f.id,f.name,f.ratio,f.price,f.barcode])) !== JSON.stringify((rv.fractions || []).map(f => [f.id,f.name,f.ratio,f.price,f.barcode]));
+      if (local.dirty && definitionChanged) {
+        const remoteSnapshot = { ...local, variants: local.variants.map(item => item.id === v.id ? rv : item), dirty:false, serverSynced:true };
+        local.syncConflict = {
+          kind:'variant', detectedAt:Date.now(), localServerUpdatedAt:lv.updatedAt || null,
+          remoteServerUpdatedAt:v.updated_at, remote:remoteSnapshot
+        };
+      } else {
+        local.variants[at] = local.dirty
+          ? { ...rv, ...lv, stock: pend.stock.has(v.id) ? lv.stock : rv.stock, openingStock: rv.openingStock, stockSeeded: rv.stockSeeded, updatedAt:rv.updatedAt }
+          : rv;
+      }
     }
     touchedProducts.set(local.id, local);
   }
@@ -509,53 +555,59 @@ export function cartTotals(discount = 0) {
   return { subtotal, discountAmount, total: roundMoney(subtotal - discountAmount) };
 }
 
-export function applyLocalSale({ billNumber, method, customerId, discount, userId }) {
+
+// เตรียมข้อมูลขายโดยไม่เปลี่ยน state: ใช้ตรวจสอบและสร้าง snapshot ก่อน commit
+export function prepareLocalSale({ billNumber, method, customerId, discount, userId }) {
   if (!['CASH','TRANSFER','CREDIT'].includes(method)) throw new Error('วิธีชำระเงินไม่ถูกต้อง');
   if (!state.cart.length) throw new Error('กรุณาเลือกสินค้าก่อน');
-  if (method === 'CREDIT') {
-    const customer = state.customers.find(row => row.id === customerId && row.active !== false);
-    if (!customer) throw new Error('ไม่พบข้อมูลลูกค้าที่พร้อมขายเชื่อ');
-  }
   const totals = cartTotals(discount);
   const items = state.cart.map(line => ({
     product_id: line.productId, variant_id: line.variantId, fraction_id: line.fractionId,
     item_name: [line.name, line.variantName, line.fractionId ? `(${line.unitName})` : ''].filter(Boolean).join(' '),
     quantity: line.qty, unit_price: line.price, returnedQuantity: 0, serverItemId: null
   }));
+  const products = structuredClone(state.products);
+  const customers = structuredClone(state.customers);
   const requiredByVariant = new Map();
   for (const line of state.cart) {
-    const product = state.products.find(row => row.id === line.productId);
+    const product = products.find(row => row.id === line.productId);
     const variant = product?.variants.find(row => row.id === line.variantId);
     if (!product || !variant || product.active === false || variant.active === false) throw new Error(`ไม่พบสินค้าที่พร้อมขาย: ${line.name || ''}`);
+    if (!Number.isFinite(Number(line.qty)) || Number(line.qty) <= 0 || !Number.isFinite(Number(line.ratio)) || Number(line.ratio) <= 0) throw new Error(`จำนวนหรือหน่วยสินค้าไม่ถูกต้อง: ${line.name || ''}`);
     if (line.fractionId && !variant.fractions?.some(fraction => fraction.id === line.fractionId)) throw new Error(`ไม่พบหน่วยย่อยของสินค้า: ${line.name || ''}`);
     requiredByVariant.set(variant.id, (requiredByVariant.get(variant.id) || 0) + (line.fractionId ? line.qty / line.ratio : line.qty));
   }
   if (state.settings.preventNegativeStock) {
     for (const [variantId, required] of requiredByVariant) {
-      const variant = state.products.flatMap(product => product.variants || []).find(row => row.id === variantId);
-      if (Number(variant.stock || 0) < required) throw new Error(`สต็อกไม่เพียงพอ: ${variant.name}`);
+      const variant = products.flatMap(product => product.variants || []).find(row => row.id === variantId);
+      if (Number(variant?.stock || 0) < required) throw new Error(`สต็อกไม่เพียงพอ: ${variant?.name || variantId}`);
     }
   }
+  let customer = null;
   if (method === 'CREDIT') {
-    const customer = state.customers.find(row => row.id === customerId);
+    customer = customers.find(row => row.id === customerId && row.active !== false);
+    if (!customer) throw new Error('ไม่พบข้อมูลลูกค้าที่พร้อมขายเชื่อ');
     if (Number(customer.debt || 0) + totals.total > Number(customer.creditLimit || 0)) throw new Error('วงเงินเครดิตไม่เพียงพอ');
   }
   const bill = { id: newId(), billNumber, customerId: customerId || null, method, ...totals, items, createdAt: new Date().toISOString(), syncStatus: 'pending' };
-  state.bills.unshift(bill);
   const touchedProducts = new Map();
   for (const line of state.cart) {
-    const product = state.products.find(p => p.id === line.productId);
-    const variant = product?.variants.find(v => v.id === line.variantId);
-    if (variant) { variant.stock = roundStock(Number(variant.stock || 0) - (line.fractionId ? line.qty / line.ratio : line.qty)); touchedProducts.set(product.id, product); }
+    const product = products.find(row => row.id === line.productId);
+    const variant = product?.variants.find(row => row.id === line.variantId);
+    if (variant) {
+      variant.stock = roundStock(Number(variant.stock || 0) - (line.fractionId ? line.qty / line.ratio : line.qty));
+      touchedProducts.set(product.id, product);
+    }
   }
   const touchedCustomers = [];
-  if (method === 'CREDIT' && customerId) {
-    const customer = state.customers.find(c => c.id === customerId);
-    if (customer) { customer.debt = roundMoney(Number(customer.debt || 0) + totals.total); customer.dirty = true; touchedCustomers.push(customer); }
+  if (customer) {
+    customer.debt = roundMoney(Number(customer.debt || 0) + totals.total);
+    customer.dirty = true;
+    touchedCustomers.push(customer);
   }
-  state.cart = [];
+  const changedProducts = [...touchedProducts.values()];
   return {
-    bill, products: [...touchedProducts.values()], customers: touchedCustomers,
+    bill, products: changedProducts, customers: touchedCustomers,
     rpcArgs: {
       p_bill_number: billNumber, p_customer_id: customerId || null, p_user_id: userId,
       p_discount_amount: totals.discountAmount, p_tax_amount: 0, p_payment_method: method, p_items: items,
@@ -564,3 +616,32 @@ export function applyLocalSale({ billNumber, method, customerId, discount, userI
     }
   };
 }
+
+// Commit คิว + บิล + สต็อก + ลูกหนี้ใน IndexedDB transaction เดียว
+// ถ้าเขียนส่วนใดส่วนหนึ่งไม่ได้ จะไม่มีการเปลี่ยน state ในหน่วยความจำ
+export async function commitSaleTransaction(draft, operation) {
+  const queueItem = {
+    ...operation, id: operation.id || newId(), status: 'pending', tries: 0,
+    createdAt: Date.now()
+  };
+  const ops = [
+    { store: 'queue', put: [queueItem] },
+    { store: 'bills', put: [draft.bill] },
+    ...(draft.products.length ? [{ store: 'products', put: draft.products }] : []),
+    ...(draft.customers.length ? [{ store: 'customers', put: draft.customers }] : []),
+    { store: 'meta', entries: { cart: [] } }
+  ];
+  await idbWrite(ops);
+  state.bills.unshift(draft.bill);
+  for (const changed of draft.products) {
+    const index = state.products.findIndex(row => row.id === changed.id);
+    if (index >= 0) state.products[index] = changed;
+  }
+  for (const changed of draft.customers) {
+    const index = state.customers.findIndex(row => row.id === changed.id);
+    if (index >= 0) state.customers[index] = changed;
+  }
+  state.cart = [];
+  return { bill: draft.bill, operation: queueItem, products: draft.products, customers: draft.customers };
+}
+

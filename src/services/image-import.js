@@ -76,10 +76,13 @@ export async function importImages({ files, products, client, save, progress }) 
         // บันทึกแบบ Blob ลงใน IndexedDB แยกต่างหากเพื่อความรวดเร็วและประหยัด RAM
         await imageSet(targets[0].id, shrunkBlob);
 
-        for (const p of targets) { 
-          p.imageUrl = dataUrl; 
+        for (const p of targets) {
+          p.imageUrl = dataUrl;
           p.imageLocalData = dataUrl;
-          p.imageRemoteUrl = ''; 
+          p.imageRemoteUrl = '';
+          p.imageRemoved = false;
+          p.dirty = true;
+          p.editRev = (p.editRev || 0) + 1;
         }
         await save(targets);
         result.done++;

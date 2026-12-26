@@ -3,13 +3,15 @@
 //   ออฟไลน์ใช้ชุดที่แคชไว้
 // - สคริปต์จาก CDN ที่แอปใช้ (supabase-js, html5-qrcode): แคชไว้ใช้ตอนออฟไลน์
 // - การเรียก Supabase (API/Storage) ไม่ผ่านตัวนี้เลย
-const CACHE = 'smart-pos-v100-autofix-shell';
+const CACHE = 'smart-pos-v100-modular-round8-master-conflicts';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png',
-  './src/styles/sale.css', './src/app.js', './src/ui/a11y.js', './src/features/cart.js', './src/features/purchasing.js', './src/features/backup.js', './src/core/config.js', './src/core/device.js',
-  './src/features/sale-catalog.js', './src/features/sales-operations.js', './src/features/product-management.js', './src/features/product-health.js', './src/features/product-table.js', './src/features/reports.js',
-  './src/data/idb.js', './src/data/repository.js', './src/data/supabase.js',
-  './src/services/sync-engine.js', './src/services/image-import.js', './src/services/error-log.js', './src/services/sound-effects.js'
+  './src/styles/sale.css', './src/app.js', './src/features/auth-screen.js', './src/ui/a11y.js', './src/features/cart.js', './src/features/purchasing.js', './src/features/backup.js', './src/core/config.js', './src/core/device.js',
+  './src/features/sale-catalog.js', './src/features/sales.js', './src/features/products.js', './src/features/product-health.js', './src/features/product-table.js', './src/features/reports.js',
+  './src/features/returns.js', './src/features/customer-payments.js', './src/features/supplier-payments.js', './src/features/cash-management.js',
+  './src/data/idb.js', './src/data/repository.js', './src/data/state-rollback.js', './src/data/supabase.js',
+  './src/services/sync-engine.js',
+  './src/services/sync-policy.js', './src/services/image-import.js', './src/services/error-log.js', './src/services/sound-effects.js'
 ];
 const CDN_HOSTS = ['unpkg.com', 'cdn.jsdelivr.net'];
 

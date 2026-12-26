@@ -1,6 +1,7 @@
+import { captureState } from '../data/state-rollback.js';
 // จัดซื้อ / รับสินค้า / จ่ายเจ้าหนี้
 // รับสิ่งที่ต้องใช้ผ่านพารามิเตอร์ (dependency injection) ไม่อ้างตัวแปรของ app.js โดยตรง
-export function createPurchasing({ $, addSupplier, enqueueOperation, esc, getSupabase, getVariantRows, listQueuedOperations, logError, modalForm, money, newId, productManagement, refreshReportsIfVisible, renderSaleProducts, safeSync, saveState, state }) {
+export function createPurchasing({ $, addSupplier, commitOperationState, enqueueOperation, esc, getSupabase, getVariantRows, listQueuedOperations, logError, modalForm, money, newId, productManagement, renderSaleProducts, safeSync, saveState, state, payPayable }) {
 async function renderPurchasing() {
   $('supplier-table').innerHTML = state.suppliers.map(s => `<tr><td>${esc(s.name)}</td><td>${esc(s.phone || '-')}</td><td>${esc(s.address || '-')}</td></tr>`).join('') || '<tr><td colspan="3" class="empty">ยังไม่มีผู้จำหน่าย</td></tr>';
   if (navigator.onLine) {
@@ -73,6 +74,8 @@ function receiveGoodsDialog() {
       const args = { p_client_ref:clientRef, p_supplier_id:supplierId, p_doc_ref:String(form.get('docRef') || '').trim() || null, p_terms:Number(form.get('terms') || 0), p_received_at:new Date(form.get('receivedAt') || Date.now()).toISOString(), p_items:items.map(({product_id,variant_id,quantity,unit_cost}) => ({product_id,variant_id,quantity,unit_cost})), p_delivery_note_paths:paths };
       let total = 0;
       const touchedProducts = new Map();
+      for (const item of items) { const product = state.products.find(p => p.id === item.product_id); if (product) touchedProducts.set(product.id, product); }
+      const rollback = captureState(...touchedProducts.values(), state.purchaseHistory);
       for (const item of items) {
         const product = state.products.find(p => p.id === item.product_id);
         const variant = product?.variants.find(v => v.id === item.variant_id);
@@ -85,27 +88,12 @@ function receiveGoodsDialog() {
       }
       const purchase = { clientRef, docRef:args.p_doc_ref, receivedAt:args.p_received_at, total, syncStatus:'pending' };
       state.purchaseHistory.unshift(purchase);
-      await enqueueOperation({ type:'receive-goods', args });
-      await saveState({ products:[...touchedProducts.values()], purchaseHistory:[purchase], meta:false });
+      try {
+        await commitOperationState({ type:'receive-goods', args }, { products:[...touchedProducts.values()], purchaseHistory:[purchase], meta:false });
+      } catch (error) { rollback(); throw error; }
       productManagement.renderProducts(); renderSaleProducts();
       await safeSync(); await renderPurchasing();
     });
-}
-
-async function payPayable(payableId) {
-  const payable = state.payables.find(row => row.id === payableId);
-  if (!payable || payable.status !== 'UNPAID') return;
-  const method = (prompt('วิธีชำระ: CASH หรือ TRANSFER', 'CASH') || 'CASH').toUpperCase();
-  if (!['CASH','TRANSFER'].includes(method)) return alert('วิธีชำระไม่ถูกต้อง');
-  const opRef = newId(), localId = newId(), at = new Date().toISOString();
-  const entry = { id:localId, operationRef:opRef, type:'AP_PAYMENT', income:0, expense:method === 'CASH' ? Number(payable.amount || 0) : 0, description:`จ่ายเจ้าหนี้ ${payable.doc_ref || payable.id}`, createdAt:at, syncStatus:'pending' };
-  state.cashEntries.unshift(entry);
-  payable.status = 'PAID_PENDING';
-  await enqueueOperation({ type:'pay-payable', localId, args:{ p_payable_id:payableId, p_op_ref:opRef, p_payment_method:method, p_at:at } });
-  await saveState({ cashEntries:[entry], payables:[payable], meta:false });
-  await safeSync();
-  if (navigator.onLine) await renderPurchasing();
-  refreshReportsIfVisible();
 }
 
   return { renderPurchasing, addSupplierDialog, receiveGoodsDialog };
