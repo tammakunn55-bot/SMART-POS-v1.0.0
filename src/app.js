@@ -313,24 +313,27 @@ async function safeSync() {
     const status = await syncStatus();
     renderErrorCenter().catch(console.warn);
     if (status.conflicts) $('sync-now').textContent = `ข้อมูลชนกัน ${status.conflicts}`;
-    else if (status.failed) $('sync-now').textContent = `ผิดพลาด ${status.failed}`;
+    else if (status.failed) $('sync-now').textContent = `ส่งไม่สำเร็จ ${status.failed}`;
     else if (result.pending) $('sync-now').textContent = `ค้าง ${result.pending}`;
-    else $('sync-now').textContent = 'ซิงก์แล้ว';
+    else $('sync-now').textContent = lastPullError ? 'ดึงไม่สำเร็จ' : 'ส่งแล้ว';
     if (result.sent > 0) { if (activePage === 'purchasing') await renderPurchasing(); refreshReportsIfVisible(); }
   } catch (error) {
-    $('sync-now').textContent = 'ซิงก์ไม่สำเร็จ';
+    $('sync-now').textContent = 'ส่งไม่สำเร็จ';
     $('sync-now').title = String(error.message || error);
     logError(error, 'ส่งข้อมูลขึ้นฐาน'); console.warn('[SMART-POS] sync deferred:', error.message || error);
   }
 }
 
 let lastRefreshAt = 0;
+let lastPullError = '';
 async function refreshFromServer({ force = false, throttleMs = 60000 } = {}) {
   if (!navigator.onLine) return false;
   if (!force && Date.now() - lastRefreshAt < throttleMs) return false;
   lastRefreshAt = Date.now();
   try {
     const result = await pullMasterData({ force });
+    lastPullError = '';
+    $('sync-now').title = `ดึงข้อมูลสำเร็จ · สินค้า ${state.products.length.toLocaleString('th-TH')} รายการ`;
     if (result.changed) {
       updateCustomerSelect(); renderCategories(); renderSaleProducts();
       if (activePage === 'products') productManagement.renderProducts();
@@ -339,8 +342,9 @@ async function refreshFromServer({ force = false, throttleMs = 60000 } = {}) {
     return true;
   } catch (error) {
     lastRefreshAt = 0;
-    $('sync-now').textContent = 'ซิงก์ไม่สำเร็จ';
-    $('sync-now').title = String(error.message || error);
+    lastPullError = String(error.message || error);
+    $('sync-now').textContent = 'ดึงไม่สำเร็จ';
+    $('sync-now').title = lastPullError;
     logError(error, 'ดึงข้อมูลจากฐาน'); console.warn('[SMART-POS] refresh deferred:', error.message || error);
     return false;
   }

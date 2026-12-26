@@ -220,7 +220,9 @@ async function doPull(force) {
   if (!client) return { changed: false };
   const cursors = force ? {} : { ...(state.pullCursors || {}) };
   const since = name => (cursors[name] ? new Date(new Date(cursors[name]).getTime() - OVERLAP_MS).toISOString() : null);
-  const catalogFull = !cursors.products || !cursors.variants;
+  // หากเคอร์เซอร์ยังอยู่แต่ตารางสินค้าในเครื่องว่าง/ไม่มีรุ่นสินค้า (เช่น PWA มีฐานข้อมูลในเครื่องคนละชุดกับ Safari) ต้องดึงแค็ตตาล็อกเต็มใหม่ ห้ามเชื่อเคอร์เซอร์อย่างเดียว
+  const hasLocalCatalog = state.products.length > 0 && state.products.some(product => (product.variants || []).length > 0);
+  const catalogFull = force || !cursors.products || !cursors.variants || !hasLocalCatalog;
   const customersFull = !cursors.customers;
 
   const [cats, supps, allProductRows, variantRows, allCustomerRows, deletedProductRows] = await Promise.all([

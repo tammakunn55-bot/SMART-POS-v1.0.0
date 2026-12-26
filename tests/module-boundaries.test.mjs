@@ -56,7 +56,7 @@ test('state rollback helper is included in the offline app shell', async () => {
   const sw = await readFile(new URL('../service-worker.js', import.meta.url), 'utf8');
   assert.match(sw, /\.\/src\/data\/state-rollback\.js/);
   assert.match(sw, /\.\/src\/services\/sync-policy\.js/);
-  assert.match(sw, /local-product-images-r1/);
+  assert.match(sw, /local-product-images-r2/);
 });
 
 
@@ -123,4 +123,20 @@ test('master sync uses immutable product snapshots and persists server baselines
   const childBaseline = sync.indexOf("select('id,updated_at').in('id', variantIds)");
   assert.ok(parentWrite >= 0 && parentBaseline > parentWrite && childWrite > parentBaseline && childBaseline > childWrite);
   assert.match(sync, /sentRevisions\.get\(product\)/);
+});
+
+
+test('master pull forces a full catalog when local products are missing even if pull cursors exist', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const repository = await readFile(new URL('../src/data/repository.js', import.meta.url), 'utf8');
+  assert.match(repository, /const hasLocalCatalog = state\.products\.length > 0 && state\.products\.some\(product => \(product\.variants \|\| \[\]\)\.length > 0\)/);
+  assert.match(repository, /const catalogFull = force \|\| !cursors\.products \|\| !cursors\.variants \|\| !hasLocalCatalog/);
+});
+
+test('sync status distinguishes outbound queue completion from master-data pull failure', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const app = await readFile(new URL('../src/app.js', import.meta.url), 'utf8');
+  assert.match(app, /lastPullError \? 'ดึงไม่สำเร็จ' : 'ส่งแล้ว'/);
+  assert.ok(app.includes("$('sync-now').textContent = 'ดึงไม่สำเร็จ'"));
+  assert.ok(app.includes("$('sync-now').textContent = 'ส่งไม่สำเร็จ'"));
 });
