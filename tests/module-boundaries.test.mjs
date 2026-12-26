@@ -56,7 +56,7 @@ test('state rollback helper is included in the offline app shell', async () => {
   const sw = await readFile(new URL('../service-worker.js', import.meta.url), 'utf8');
   assert.match(sw, /\.\/src\/data\/state-rollback\.js/);
   assert.match(sw, /\.\/src\/services\/sync-policy\.js/);
-  assert.match(sw, /round8-master-conflicts/);
+  assert.match(sw, /local-product-images-r1/);
 });
 
 
@@ -97,23 +97,20 @@ test('master sync stores confirmed server timestamps for product and variant bas
 });
 
 
-test('pending product images upload to product-images and save public URL', async () => {
+test('product images remain local and are never uploaded to Supabase', async () => {
   const { readFile } = await import('node:fs/promises');
   const sync = await readFile(new URL('../src/services/sync-engine.js', import.meta.url), 'utf8');
   const importer = await readFile(new URL('../src/services/image-import.js', import.meta.url), 'utf8');
-  assert.match(sync, /storage\.from\('product-images'\)\.upload/);
-  assert.match(sync, /getPublicUrl\(path\)/);
-  assert.match(sync, /product\.imageLocalData = ''/);
-  assert.match(importer, /p\.dirty = true/);
-  assert.match(importer, /p\.editRev = \(p\.editRev \|\| 0\) \+ 1/);
-});
-
-test('removing a product image explicitly clears the server image URL', async () => {
-  const { readFile } = await import('node:fs/promises');
-  const products = await readFile(new URL('../src/features/products.js', import.meta.url), 'utf8');
-  const sync = await readFile(new URL('../src/services/sync-engine.js', import.meta.url), 'utf8');
-  assert.match(products, /imageRemoved = !dataUrl/);
-  assert.match(sync, /snapshot\.imageRemoved \? \{ image_url:null \}/);
+  const repository = await readFile(new URL('../src/data/repository.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(sync, /storage\.from\(['"]product-images['"]\)/);
+  assert.doesNotMatch(sync, /image_url/);
+  assert.doesNotMatch(importer, /serverSynced/);
+  assert.match(importer, /imageLocalData = dataUrl/);
+  assert.match(repository, /const localImage = local\?\.imageRemoved \? ''/);
+  assert.match(repository, /imageUrl: localImage, imageLocalData: localImage, imageRemoteUrl: ''/);
+  const app = await readFile(new URL('../src/app.js', import.meta.url), 'utf8');
+  assert.match(app, /\$\('image-import'\)\.onclick = \(\) => \$\('image-import-file'\)\.click\(\)/);
+  assert.doesNotMatch(app, /ต้องออนไลน์ก่อนนำเข้ารูป/);
 });
 
 test('master sync uses immutable product snapshots and persists server baselines before child sync', async () => {

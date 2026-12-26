@@ -31,7 +31,7 @@ export function cellHtml(column, { product, variant }, { esc, categories, catego
     `<input class="cell-input" data-field="${field}" data-variant="${esc(variant.id)}" value="${esc(value ?? '')}" aria-label="${esc(TABLE_COLUMNS.find(c => c.id === field).label)} ${esc(product.name)}" ${extra}>`;
   const number = (field, value) => input(field, value, 'type="number" min="0" step="any" inputmode="decimal"');
   if (column === 'image') {
-    const src = product.imageLocalData || product.imageUrl || product.imageRemoteUrl;
+    const src = product.imageLocalData || (String(product.imageUrl || '').startsWith('data:') ? product.imageUrl : '');
     return `<div class="cell-image" data-image="${esc(product.id)}"><button type="button" class="thumb" data-pick-image="${esc(product.id)}" title="คลิกเพื่อเปลี่ยนรูป">${src ? `<img src="${esc(src)}" alt="" loading="lazy">` : '<span>+ รูป</span>'}</button>${src ? `<button type="button" class="thumb-remove" data-remove-image="${esc(product.id)}" title="เอารูปออก">×</button>` : ''}</div>`;
   }
   if (column === 'code') return input('code', product.code);

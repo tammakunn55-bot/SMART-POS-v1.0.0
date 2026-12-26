@@ -1,6 +1,4 @@
 // จับคู่และนำเข้ารูปภาพสินค้า
-import { imageSet } from '../data/idb.js';
-
 // นำเข้ารูปสินค้าจำนวนมาก จับคู่ "ชื่อไฟล์" กับ "ชื่อสินค้า" (รับไฟล์ ZIP หรือรูปหลายไฟล์)
 export const nameKey = text => String(text || '').normalize('NFC').replace(/ํา/g, 'ำ').toLowerCase()
   .replace(/[^0-9a-z฀-๿]+/g, '-').replace(/^-|-$/g, '');
@@ -41,10 +39,10 @@ async function shrink(blob) {
   return new Promise((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('ย่อรูปไม่สำเร็จ')), 'image/jpeg', 0.78));
 }
 
-export async function importImages({ files, products, client, save, progress }) {
+export async function importImages({ files, products, save, progress }) {
   const byKey = new Map();
   for (const p of products) {
-    if (p.active === false || !p.serverSynced) continue;
+    if (p.active === false) continue;
     const key = nameKey(p.name);
     if (!byKey.has(key)) byKey.set(key, []);
     byKey.get(key).push(p);
@@ -73,9 +71,7 @@ export async function importImages({ files, products, client, save, progress }) 
           reader.readAsDataURL(shrunkBlob);
         });
         
-        // บันทึกแบบ Blob ลงใน IndexedDB แยกต่างหากเพื่อความรวดเร็วและประหยัด RAM
-        await imageSet(targets[0].id, shrunkBlob);
-
+        // บันทึก Data URL ไว้กับแถวสินค้าใน IndexedDB ของอุปกรณ์นี้เท่านั้น
         for (const p of targets) {
           p.imageUrl = dataUrl;
           p.imageLocalData = dataUrl;

@@ -1,4 +1,4 @@
-// จัดการคิวซิงก์ข้อมูลและอัปโหลดรูปภาพไปยัง Supabase
+// จัดการคิวซิงก์ข้อมูลธุรกิจ (รูปสินค้าเก็บใน IndexedDB ของแต่ละอุปกรณ์เท่านั้น)
 import { getSupabase } from '../data/supabase.js';
 import { getState, saveState } from '../data/repository.js';
 import { queueAdd, queueDelete, queueList, queueUpdate } from '../data/idb.js';
@@ -39,36 +39,15 @@ async function syncMasterData(client) {
     // ส่ง snapshot คงที่: ถ้าผู้ใช้แก้สินค้าในระหว่างซิงก์ จะไม่ปะปนข้อมูลคนละรุ่นในคำขอเดียว
     const sentSnapshots = new Map(dirtyProducts.map(product => [product, structuredClone(product)]));
     const sentRevisions = new Map(dirtyProducts.map(product => [product, product.editRev || 0]));
-    const sentImageData = new Map();
-    const uploadedImageUrls = new Map();
-    for (const product of dirtyProducts) {
-      const snapshot = sentSnapshots.get(product);
-      const dataUrl = snapshot.imageLocalData || (String(snapshot.imageUrl || '').startsWith('data:') ? snapshot.imageUrl : '');
-      if (!dataUrl) continue;
-      sentImageData.set(product, dataUrl);
-      const response = await fetch(dataUrl);
-      if (!response.ok) throw new Error(`อ่านรูปสินค้า ${snapshot.name || snapshot.id} ไม่สำเร็จ`);
-      const blob = await response.blob();
-      const path = `p/${snapshot.id}.jpg`;
-      const { error: uploadError } = await client.storage.from('product-images').upload(path, blob, { upsert:true, contentType:blob.type || 'image/jpeg' });
-      if (uploadError) throw uploadError;
-      const publicResult = client.storage.from('product-images').getPublicUrl(path);
-      const publicUrl = publicResult?.data?.publicUrl;
-      if (!publicUrl) throw new Error(`ไม่สามารถสร้าง URL รูปสินค้า ${snapshot.name || snapshot.id} ได้`);
-      uploadedImageUrls.set(product, publicUrl);
-    }
     const products = dirtyProducts.map(product => {
       const snapshot = sentSnapshots.get(product);
       return {
         id:snapshot.id, sku:snapshot.code || null, name:snapshot.name,
-        min_stock_alert:Number(snapshot.minStockAlert || 0), is_active:snapshot.active !== false,
-        ...(uploadedImageUrls.has(product) ? { image_url:uploadedImageUrls.get(product) } : snapshot.imageRemoved ? { image_url:null } : snapshot.imageRemoteUrl ? { image_url:snapshot.imageRemoteUrl } : {})
+        min_stock_alert:Number(snapshot.minStockAlert || 0), is_active:snapshot.active !== false
       };
     });
-    // แยกส่ง URL, การลบรูป และแถวที่ไม่เปลี่ยนรูป เพื่อไม่ให้ null ทับ URL เดิม
-    await upsertChunks(client, 'products', products.filter(row => typeof row.image_url === 'string' && row.image_url));
-    await upsertChunks(client, 'products', products.filter(row => Object.prototype.hasOwnProperty.call(row, 'image_url') && row.image_url === null));
-    await upsertChunks(client, 'products', products.filter(row => !Object.prototype.hasOwnProperty.call(row, 'image_url')));
+    // รูปสินค้าเป็นข้อมูลเฉพาะอุปกรณ์: ไม่ส่งข้อมูลรูปไปยัง Supabase
+    await upsertChunks(client, 'products', products);
 
     // เก็บ timestamp ของแถวแม่ทันทีหลัง upsert เพื่อไม่ตีความการเขียนของเครื่องตัวเองเป็น conflict
     const productIds = dirtyProducts.map(product => product.id);
@@ -119,16 +98,8 @@ async function syncMasterData(client) {
     for (const product of dirtyProducts) {
       product.dirty = (product.editRev || 0) !== sentRevisions.get(product);
       product.serverSynced = true;
-      const uploadedUrl = uploadedImageUrls.get(product);
-      const currentImageData = product.imageLocalData || (String(product.imageUrl || '').startsWith('data:') ? product.imageUrl : '');
-      if (uploadedUrl && currentImageData === sentImageData.get(product)) {
-        product.imageRemoteUrl = uploadedUrl;
-        product.imageUrl = uploadedUrl;
-        product.imageLocalData = '';
-        product.imageRemoved = false;
-      } else if (sentSnapshots.get(product).imageRemoved && !product.dirty) {
-        product.imageRemoteUrl = ''; product.imageUrl = ''; product.imageLocalData = ''; product.imageRemoved = false;
-      }
+      // ไม่แก้ imageUrl/imageLocalData ที่อยู่ในเครื่อง และไม่เก็บ URL รูปจากเซิร์ฟเวอร์
+      product.imageRemoteUrl = '';
       if (!product.dirty) for (const variant of product.variants || []) delete variant.costEdited;
     }
     await saveState({ products:dirtyProducts, meta:false });

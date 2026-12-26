@@ -74,7 +74,7 @@ function saleGroupCardHtml(group, count, minPrice, maxPrice, coverUrl) {
 }
 
 function saleCardHtml({ product, variant }) {
-  const img = product.imageLocalData || product.imageUrl || product.imageRemoteUrl;
+  const img = product.imageLocalData || (String(product.imageUrl || '').startsWith('data:') ? product.imageUrl : '');
   return `
     <div class="product-card">
       <button class="product-main" data-add="${esc(variant.id)}" style="display:block;width:100%;padding:0;text-align:left;background:transparent;color:inherit">
@@ -128,7 +128,7 @@ function renderSaleProducts() {
           const prices = members.map(m => Number(m.variant.price || 0));
           const minPrice = Math.min(...prices);
           const maxPrice = Math.max(...prices);
-          const cover = grp.imageUrl || members[0].product.imageLocalData || members[0].product.imageUrl || members[0].product.imageRemoteUrl || '';
+          const cover = grp.imageUrl || members[0].product.imageLocalData || (String(members[0].product.imageUrl || '').startsWith('data:') ? members[0].product.imageUrl : '') || '';
           displayItems.push({ kind: 'group', group: grp, count: members.length, minPrice, maxPrice, cover });
         }
       }

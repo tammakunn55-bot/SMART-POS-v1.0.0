@@ -509,15 +509,14 @@ async function init() {
   window.addEventListener('error', event => { if (event.message) logError(event.message, 'โปรแกรม'); });
   window.addEventListener('unhandledrejection', event => logError(event.reason, 'โปรแกรม'));
   renderErrorCenter().catch(console.warn);
-  $('image-import').onclick = () => navigator.onLine ? $('image-import-file').click() : alert('ต้องออนไลน์ก่อนนำเข้ารูป');
+  $('image-import').onclick = () => $('image-import-file').click();
   $('image-import-file').onchange = async event => {
     const files = [...event.target.files]; event.target.value = '';
     if (!files.length) return;
     const root = $('modal-root');
-    root.innerHTML = '<div class="modal"><div class="modal-box stack"><b>นำเข้ารูปสินค้า</b><div id="image-progress">กำลังเตรียม...</div><div class="muted">เปิดหน้านี้ค้างไว้และอย่าให้จอดับ</div></div></div>';
+    root.innerHTML = '<div class="modal"><div class="modal-box stack"><b>นำเข้ารูปสินค้า</b><div id="image-progress">กำลังเตรียม...</div><div class="muted">รูปจะบันทึกในอุปกรณ์นี้เท่านั้น ไม่ส่งไป Supabase</div></div></div>';
     try {
-      await refreshFromServer({ throttleMs: 0 });
-      const r = await importImages({ files, products: state.products, client: await getSupabase(),
+      const r = await importImages({ files, products: state.products,
         save: products => saveState({ products, meta: false }), progress: text => { $('image-progress').textContent = text; } });
       bumpDataVersion(); renderSaleProducts(); productManagement.renderProducts();
       if (r.done) await safeSync();

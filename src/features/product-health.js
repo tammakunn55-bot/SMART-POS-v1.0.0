@@ -19,7 +19,7 @@ const totalStock = product => activeVariants(product).reduce((sum, v) => sum + (
 // แนะนำตัวที่ควรเก็บ: ครอบคลุมรุ่นมาก > มีสต็อก > มีบาร์โค้ด > มีรูป > มีรหัส
 function keeperScore(product) {
   const variants = activeVariants(product);
-  const hasImage = product.imageUrl || product.imageLocalData || product.imageRemoteUrl ? 1 : 0;
+  const hasImage = product.imageLocalData || String(product.imageUrl || '').startsWith('data:') ? 1 : 0;
   const hasBarcode = variants.filter(v => v.barcode || (v.fractions || []).some(f => f.barcode)).length;
   return [
     hasImage, // 1. ต้องการสินค้าที่มีรูปก่อนเสมอ (รูปมาก่อน)
@@ -57,7 +57,7 @@ export function isRedundant(other, keeper) {
   return activeVariants(other).every(v => kept.has(variantKey(v)) && !(Number(v.stock) > 0))
     && barcodes(other).every(code => keptCodes.has(code))
     && (!other.code || other.code === keeper.code)
-    && !(other.imageUrl || other.imageLocalData || other.imageRemoteUrl);
+    && !(other.imageLocalData || String(other.imageUrl || '').startsWith('data:'));
 }
 
 /**

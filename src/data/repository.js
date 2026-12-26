@@ -298,9 +298,12 @@ async function doPull(force) {
     remoteSeen.add(p.id);
     const local = state.products[indexById.get(p.id)];
     const localVariants = new Map((local?.variants || []).map(v => [v.id, v]));
+    // รูปสินค้าเป็นข้อมูลเฉพาะเครื่อง: คงรูป local เดิมไว้แม้ดึงข้อมูลสินค้าจากเซิร์ฟเวอร์ใหม่
+    // ไม่ใช้ p.image_url เพราะระบบนี้ไม่เก็บหรืออ่านรูปสินค้าจาก Supabase
+    const localImage = local?.imageRemoved ? '' : (local?.imageLocalData || (String(local?.imageUrl || '').startsWith('data:') ? local.imageUrl : ''));
     const remote = {
       id: p.id, code: p.sku || '', name: p.name,
-      imageUrl: p.image_url || '', imageLocalData: '', imageRemoteUrl: p.image_url || '',
+      imageUrl: localImage, imageLocalData: localImage, imageRemoteUrl: '', imageRemoved: false,
       minStockAlert: Number(p.min_stock_alert || 0), active: p.is_active !== false, categoryIds: linksBy.get(p.id) || [],
       variants: (variantsBy.get(p.id) || []).map(v => {
         const mapped = mapVariant(v, localVariants.get(v.id), fractionsBy.get(v.id) || [], pend);
