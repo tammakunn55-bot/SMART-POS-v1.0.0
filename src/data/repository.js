@@ -234,6 +234,16 @@ async function doPull(force) {
     fetchAll(client, 'product_deletions', { orders: ['product_id'], since: catalogFull || !cursors.productDeletions ? null : since('productDeletions') })
   ]);
 
+  // Refuse an incomplete catalog snapshot. A successful products query with
+  // no variants is not a valid snapshot; leave local data and pull cursors intact.
+  if (allProductRows.length > 0 && variantRows.length === 0) {
+    throw new Error('ดึงข้อมูลสินค้าได้ แต่ไม่พบรุ่น/หน่วยสินค้า จึงยกเลิกการอัปเดตเพื่อรักษาข้อมูลเดิม');
+  }
+  const productIdsInSnapshot = new Set(allProductRows.map(row => row.id));
+  if (variantRows.some(row => !productIdsInSnapshot.has(row.product_id))) {
+    throw new Error('ข้อมูลรุ่นสินค้าที่ได้รับไม่ตรงกับรายการสินค้า จึงยกเลิกการอัปเดตเพื่อรักษาข้อมูลเดิม');
+  }
+
   const deletedProductIds = new Set(deletedProductRows.map(row => row.product_id));
   // หน้าต่างเหลื่อม 2 นาทีทำให้ได้แถวที่เรามีอยู่แล้วกลับมาซ้ำ: ข้ามแถวที่ updated_at ตรงกับที่ถืออยู่ ไม่ต้องดึงลูก/เขียนซ้ำ
   const heldProducts = new Map(state.products.map(p => [p.id, p]));

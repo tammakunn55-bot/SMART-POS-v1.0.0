@@ -17,10 +17,13 @@ async function restoreBackup(file) {
   const restored = structuredClone(backup.state);
   Object.assign(state, restored);
   state.ownerId = currentOwnerId || restored.ownerId;
-  state.categories = (state.categories || []).map(c => ({ ...c, dirty:true, serverSynced:false }));
-  state.products = (state.products || []).map(p => ({ ...p, dirty:true, serverSynced:false, variants:(p.variants || []).map(v => ({ ...v, openingStock:Number(v.openingStock ?? v.stock ?? 0), openingCostPrice:Number(v.openingCostPrice ?? v.costPrice ?? 0), stockSeeded:false })) }));
-  state.customers = (state.customers || []).map(c => ({ ...c, openingDebt:Number(c.openingDebt ?? c.debt ?? 0), dirty:true, serverSynced:false, debtSeeded:false }));
-  state.suppliers = (state.suppliers || []).map(s => ({ ...s, dirty:true, serverSynced:false }));
+  // Restore is local recovery, not an instruction to overwrite Supabase.
+  // Preserve sync and stock-seeding metadata from the backup; do not mark every
+  // record dirty or reset opening-stock flags simply because it was restored.
+  state.categories = (state.categories || []).map(c => ({ ...c }));
+  state.products = (state.products || []).map(p => ({ ...p, variants:(p.variants || []).map(v => ({ ...v })) }));
+  state.customers = (state.customers || []).map(c => ({ ...c }));
+  state.suppliers = (state.suppliers || []).map(s => ({ ...s }));
   for (const name of Object.keys(TABLES)) state[name] ||= [];
   state.cart ||= []; state.heldBills ||= []; state.pendingReturns ||= [];
   state.pullCursors = {}; state.reportCache = null;
@@ -30,8 +33,9 @@ async function restoreBackup(file) {
   for (const operation of (backup.queue || [])) await queueAdd({ ...operation, id:undefined, status:'pending', tries:0, createdAt:Date.now() });
   await saveState({ products:true, categories:true, customers:true, suppliers:true, bills:true, salesHistory:true, cashEntries:true, purchaseHistory:true, payables:true });
   renderCategories(); renderSaleProducts(); productManagement.renderProducts(); renderCustomers(); renderSettings(); renderCart(); refreshReportsIfVisible();
-  await safeSync();
-  alert('กู้คืนข้อมูลในเครื่องแล้ว ระบบจะซิงก์รายการที่รองรับขึ้น Supabase');
+  // Do not launch a bulk upload as a side effect of restoring a backup.
+  // The owner can inspect the restored data and explicitly sync afterward.
+  alert('กู้คืนข้อมูลในเครื่องแล้ว ข้อมูลบน Supabase ยังไม่ถูกแก้ไข กรุณาตรวจสอบข้อมูลก่อนสั่งซิงก์');
 }
 
   return { downloadBackup, restoreBackup };
