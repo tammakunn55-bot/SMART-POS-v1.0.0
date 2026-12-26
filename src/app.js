@@ -421,15 +421,25 @@ async function startApp() {
   $('auth-screen').classList.add('hidden'); $('app-shell').classList.remove('hidden');
   $('store-label').textContent = state.storeName || state.ownerName || 'ระบบขายสินค้า';
   updateCustomerSelect(); renderCategories(); renderSaleProducts(); renderCart(); renderSettings();
-  if (!offlineMode) {
-    if (!state.products.length) $('sale-note').textContent = 'กำลังโหลดสินค้าครั้งแรก...';
+    // ทดลองดึงข้อมูลหลักทุกครั้งที่อุปกรณ์ออนไลน์
+  // แม้การตรวจสอบ RPC ก่อนหน้าจะสะดุดชั่วคราว
+  if (navigator.onLine) {
+    if (!state.products.length) {
+      $('sale-note').textContent = 'กำลังโหลดสินค้าครั้งแรก...';
+    }
+
     const loaded = await refreshFromServer({ throttleMs: 0 });
-    $('sale-note').textContent = !loaded ? `โหลดสินค้าจากเซิร์ฟเวอร์ไม่สำเร็จ: ${$('sync-now').title || 'กรุณาตรวจอินเทอร์เน็ต'}`
-      : state.products.length ? '' : 'เชื่อมต่อได้ แต่ไม่พบสินค้าในฐานข้อมูลสำหรับบัญชีนี้';
+
+    $('sale-note').textContent = !loaded
+      ? `โหลดสินค้าจากเซิร์ฟเวอร์ไม่สำเร็จ: ${$('sync-now').title || 'กรุณาตรวจอินเทอร์เน็ต'}`
+      : state.products.length
+        ? ''
+        : 'เชื่อมต่อได้ แต่ไม่พบสินค้าในฐานข้อมูลสำหรับบัญชีนี้';
+  } else {
+    $('sale-note').textContent = state.products.length
+      ? 'กำลังใช้งานข้อมูลในเครื่อง (ออฟไลน์)'
+      : 'ออฟไลน์และยังไม่มีสินค้าในเครื่อง';
   }
-  await safeSync();
-  pruneSyncedBills().catch(error => console.warn('[SMART-POS] prune:', error.message || error));
-}
 
 // ระบบธุรกรรมการขายแยกไว้ใน features/sales.js
 let salesOperations;
