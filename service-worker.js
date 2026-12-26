@@ -3,7 +3,7 @@
 //   ออฟไลน์ใช้ชุดที่แคชไว้
 // - สคริปต์จาก CDN ที่แอปใช้ (supabase-js, html5-qrcode): แคชไว้ใช้ตอนออฟไลน์
 // - การเรียก Supabase (API/Storage) ไม่ผ่านตัวนี้เลย
-const CACHE = 'smart-pos-v100-modular-round8-master-conflicts';
+const CACHE = 'smart-pos-v100-modular-round8-master-conflicts-fix1';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png',
   './src/styles/sale.css', './src/app.js', './src/features/auth-screen.js', './src/ui/a11y.js', './src/features/cart.js', './src/features/purchasing.js', './src/features/backup.js', './src/core/config.js', './src/core/device.js',
